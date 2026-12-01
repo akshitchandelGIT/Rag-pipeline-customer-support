@@ -1,3 +1,6 @@
 sentence-transformers>=3.0.0,<3.4.0
 transformers>=4.40.0,<4.48.0
 torch>=2.2.0,<2.6.0
+psycopg[binary]>=3.1.0,<3.3.0
+psycopg-pool>=3.1.0,<3.3.0
+pgvector>=0.2.5,<0.4.0

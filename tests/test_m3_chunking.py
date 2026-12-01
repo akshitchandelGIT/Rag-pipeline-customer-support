@@ -788,34 +788,55 @@ Content 4.
         self.assertEqual(chunks_doc2[0].chunk_index, 0)
 
     # =========================================================================
-    # T-19: Deterministic UUID v5 (SPEC-02 §17.1 (T15))
+    # T-19: UUID v4 Chunk Identification (SPEC-02 §13, §17.1 (T15))
     # =========================================================================
-    def test_deterministic_uuid5(self) -> None:
-        """T-19: Asserts chunk_id is valid RFC 4122 UUID v5 matching
-
-        uuid5(NAMESPACE_URL, f"{doc_id}#{idx}") across repeated runs.
+    def test_chunk_id_uuid4_generation(self) -> None:
+        """T-19: Asserts chunk_id is valid RFC 4122 UUID v4, unique within batch,
+        and generated independently across repeated runs while document_id, chunk_index,
+        and content remain identical.
         """
         raw = f"""---
 document_id: {self.doc_id_a}
 org_id: {self.org_id_a}
 access_level: public
-title: Deterministic Doc
+title: Multi-Section Doc
 ---
-# Deterministic Doc
+# Multi-Section Doc
 
 ## Topic One
 Body text one.
+
+## Topic Two
+Body text two.
 """
         run1 = chunk_document(raw)
         run2 = chunk_document(raw)
 
-        self.assertEqual(run1[0].chunk_id, run2[0].chunk_id)
-        expected_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.doc_id_a}#0"))
-        self.assertEqual(run1[0].chunk_id, expected_uuid)
+        self.assertEqual(len(run1), 2)
+        self.assertEqual(len(run2), 2)
 
-        # RFC 4122 validation
-        parsed = uuid.UUID(run1[0].chunk_id)
-        self.assertEqual(parsed.version, 5)
+        # RFC 4122 UUID v4 validation on all chunks
+        for chunk in run1 + run2:
+            validate_uuid_v4(chunk.chunk_id)
+            parsed = uuid.UUID(chunk.chunk_id)
+            self.assertEqual(parsed.version, 4)
+
+        # Uniqueness within generated batch
+        run1_ids = [c.chunk_id for c in run1]
+        self.assertEqual(len(run1_ids), len(set(run1_ids)))
+
+        # Repeated chunk generation produces distinct, non-deterministic UUID v4s
+        self.assertNotEqual(run1[0].chunk_id, run2[0].chunk_id)
+        self.assertNotEqual(run1[1].chunk_id, run2[1].chunk_id)
+
+        # Logical chunk ordering, chunk_index, document_id, and content remain identical
+        for c1, c2 in zip(run1, run2):
+            self.assertEqual(c1.chunk_index, c2.chunk_index)
+            self.assertEqual(c1.document_id, c2.document_id)
+            self.assertEqual(c1.org_id, c2.org_id)
+            self.assertEqual(c1.content, c2.content)
+            self.assertEqual(c1.content_hash, c2.content_hash)
+            self.assertEqual(c1.heading_path, c2.heading_path)
 
     # =========================================================================
     # T-20: Tenant Isolation Org A (SPEC-02 §17.1 (T16))
@@ -949,6 +970,7 @@ title: Sensitive Token Manual
             self.skipTest("data/raw/ directory not available or empty; skipping corpus smoke test.")
 
         total_chunks = 0
+        all_corpus_chunk_ids = set()
         for path_str in raw_files:
             content = Path(path_str).read_text(encoding="utf-8")
             chunks = chunk_document(content)
@@ -960,7 +982,9 @@ title: Sensitive Token Manual
                 self.assertIsInstance(chunk, DocumentChunk)
                 self.assertNotIn(chunk.chunk_index, seen_indices)
                 seen_indices.add(chunk.chunk_index)
-                self.assertEqual(chunk.chunk_id, generate_chunk_id(chunk.document_id, chunk.chunk_index))
+                validate_uuid_v4(chunk.chunk_id)
+                self.assertNotIn(chunk.chunk_id, all_corpus_chunk_ids)
+                all_corpus_chunk_ids.add(chunk.chunk_id)
                 self.assertIn(chunk.access_level, VALID_ACCESS_LEVELS)
                 self.assertEqual(len(chunk.content_hash), 64)
 

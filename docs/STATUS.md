@@ -1,7 +1,7 @@
 # Project Status
 
 ## Current milestone
-Milestone M5 — Real Embedding Inference (COMPLETE: In-process CPU-only `sentence-transformers/all-MiniLM-L6-v2` implemented with 384-d vectors, exact WordPiece token counting, bulk truncation warnings, strict query length validation, and full-corpus integration benchmark verified. Database Storage & pgvector integration is next).
+Milestone M6 — Database Storage & pgvector Integration (Completed and Finalized across Stages 1–9 + Closure Remediation; `231/231` tests passing; ready for Git commit/review and M7 transition).
 
 ## Completed
 - Local repository initialized and remote configured.
@@ -93,13 +93,39 @@ Milestone M5 — Real Embedding Inference (COMPLETE: In-process CPU-only `senten
   - Zero-download offline test isolation verified with `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1`.
   - Complete repository test suite: 79/79 passing tests (13 M1 + 23 M3 + 34 M4 + 9 M5).
   - Documentation delivered: `docs/design/05-real-embedding-inference.md`, `docs/STATUS.md`, `docs/CHANGELOG.md`, `docs/README.md`.
+- Architectural Alignment & Project-Wide UUID v4 Standardization:
+  - Formally accepted Decision D-004 (`docs/DECISIONS.md`) standardizing all project-generated identifiers on RFC 4122 UUID v4.
+  - Replaced deterministic UUID v5 chunk generation with independent UUID v4 generation (`generate_chunk_id() -> str`) in `src/rag/chunking/models.py`.
+  - Updated chunking engine (`src/rag/chunking/engine.py`) to assign fresh UUID v4s per chunk while preserving logical ordering via `(document_id, chunk_index)`.
+  - Updated `EmbeddedChunk.id` and `EmbeddedChunk.chunk_id` docstrings in `src/rag/embeddings/models.py`.
+  - Refactored test T-19 in `tests/test_m3_chunking.py` (`test_chunk_id_uuid4_generation`) verifying valid RFC 4122 UUID v4 generation, uniqueness within batch, and distinctness across repeated runs while logical positions remain identical.
+  - Verified corpus regression smoke test ensuring all 113 chunks in `data/raw/` carry valid, unique UUID v4s.
+  - Updated test fixtures in `tests/test_m4_embeddings.py`.
+  - Verified 100% test suite pass rate: 79/79 passing tests (13 M1 + 23 M3 + 34 M4 + 9 M5).
+  - Aligned specifications and planning documents (`SPEC-02`, `SPEC-06`, `03-plan`, `04-plan`, `06-plan`, `06-implementation-plan`) with UUID v4 and transactional document-level replacement idempotency.
+- Milestone M6 Stages 1–8 delivered (`src/rag/storage/`, `docker/`, `tests/test_m6_storage.py`, `docs/design/06-database-pgvector-storage.md`):
+  - **Stage 1:** Added `psycopg`, `psycopg-pool`, `pgvector` in `requirements.txt`; `.env.example`; `StorageError` hierarchy; immutable `StorageConfig` and `KBArticleResult` (53 offline tests).
+  - **Stage 2:** Created isolated Docker Compose (`rag_pgvector_db` on port `5434`) and `docker/init-rag-db.sql` matching backend migrations `a60f22bfa6a3` & `b71e33cfa5d2` with `app_user` RLS role and Org A/Org B seeds.
+  - **Stage 3:** Implemented `create_connection_pool` (with `pgvector` registration and `reset_connection` anti-leakage), `check_connection`, `initialize_schema`, `validate_storage_uuid_v4`, and transaction-local `set_tenant_session_context` / `tenant_session_context` (27 tests).
+  - **Stage 4:** Implemented `PgVectorStore` (`seed_organizations`, `insert_chunks`, `replace_document_chunks`, `delete_document`, `get_chunk_count`) with pre-flight validation and atomic rollback (40 tests).
+  - **Stage 5:** Implemented `PgVectorStore.query_similar` exact cosine similarity search with SQL-level `org_id` and `access_level` prefiltering before `ORDER BY` and `LIMIT` (22 tests).
+  - **Stage 6:** Added security hardening tests for cross-tenant `delete_document`, non-superuser `app_user` fail-closed RLS, and SQL injection resistance (3 tests).
+  - **Stage 7:** Validated full end-to-end raw corpus (`10` docs, `113` chunks) with real `all-MiniLM-L6-v2` embeddings, transactional replacement, semantic retrieval relevance (`0.5894`–`0.7837`), and tenant/tier isolation (1 test; `225/225` total repo tests passing).
+  - **Stage 8:** Documented M6 storage/retrieval architecture, usage, and durable follow-up register in `docs/design/06-database-pgvector-storage.md`, `docs/README.md`, `docs/STATUS.md`, and `docs/CHANGELOG.md`.
+  - **Stage 9 & Finalization:** Completed read-only Milestone Audit, remediated `M6-FU-01` (Compose localhost-only `127.0.0.1:5434:5432` binding) and `M6-FU-03` (explicit `bool` rejection on `chunk_index` and `StorageConfig`/`KBArticleResult` numeric fields), added 6 regression tests (`TestM6FinalizationBoolRejection`), and verified `231/231` passing repository tests.
 
 ## Not yet done
-- Milestone M6: Database Storage & pgvector integration (`knowledge_base_articles.embedding vector(384)`).
 - Milestone M7: Retrieval and evaluation benchmark harness.
 
+## Deferred Items & Follow-Up Register
+Tracked in `docs/design/06-database-pgvector-storage.md` §12:
+- **M6-FU-01 (Resolved in Compose Config):** Hardened `docker/docker-compose.rag-db.yml` to `127.0.0.1:5434:5432` (active on next container restart/recreate).
+- **M6-FU-02 (Deferred by Design):** HNSW / ANN vector index (exact cosine scan used for M6).
+- **M6-FU-03 (Resolved):** Explicit `bool` exclusion implemented and tested across `PgVectorStore._validate_chunk_common`, `StorageConfig`, and `KBArticleResult`.
+- **M6-FU-04 (Next Milestone):** Milestone M7 evaluation harness.
+
 ## Next milestone action
-Advance to Database Storage & pgvector integration (`knowledge_base_articles.embedding vector(384)`) under authoritative Shared Team Contract (`docs/CONTRACTS.md` §5).
+Review and commit Milestone M6 changes on `feature/m6-database-pgvector-integration`, then advance to Milestone M7 (Evaluation Harness).
 
 ## Active external dependency
 - Shared Contract Synchronization: Informational note in `docs/PROJECT_CONTEXT.md` §Shared contract can be aligned with `docs/CONTRACTS.md` §5 by contract owner.

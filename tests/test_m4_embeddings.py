@@ -73,7 +73,7 @@ class TestM4Phase1Models(unittest.TestCase):
         self.doc_id = "11111111-1111-4111-8111-111111111111"
         self.org_id = "22222222-2222-4222-8222-222222222222"
         self.chunk_index = 0
-        self.chunk_id = generate_chunk_id(self.doc_id, self.chunk_index)
+        self.chunk_id = generate_chunk_id()
         self.title = "Password Reset Policy"
         self.content = "[Document: Password Reset Policy > Overview]\n\nInstructions to reset."
         self.chunk = DocumentChunk(
@@ -394,7 +394,7 @@ class TestM4Phase2Client(unittest.TestCase):
         """Verifies seamless integration between DeterministicMockEmbeddingClient and Phase 1 EmbeddedChunk."""
         doc_id = "33333333-3333-4333-8333-333333333333"
         org_id = "44444444-4444-4444-8444-444444444444"
-        chunk_id = generate_chunk_id(doc_id, 0)
+        chunk_id = generate_chunk_id()
         chunk = DocumentChunk(
             chunk_id=chunk_id,
             document_id=doc_id,
@@ -527,7 +527,7 @@ class TestM4Phase3Pipeline(unittest.TestCase):
         access_level: str = "public",
     ) -> DocumentChunk:
         """Helper to create synthetic DocumentChunk instances."""
-        chunk_id = generate_chunk_id(doc_id, chunk_index)
+        chunk_id = generate_chunk_id()
         if not content:
             content = (
                 f"[Document: Doc {doc_id[:8]} > Section {chunk_index}]\n\n"

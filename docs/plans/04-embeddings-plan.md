@@ -132,7 +132,7 @@ The chunking subsystem produces `DocumentChunk` instances defined in `src/rag/ch
 @dataclass(frozen=True)
 class DocumentChunk:
     # Mandatory Database Contract Fields
-    chunk_id: str          # Deterministic UUID v5 (e.g., uuid5(NAMESPACE_URL, f"{document_id}#{chunk_index}"))
+    chunk_id: str          # Canonical RFC 4122 UUID v4 (standardized per D-004)
     document_id: str       # Raw UUID v4 of parent document
     org_id: str            # Raw UUID v4 of tenant
     access_level: str      # 'public' | 'internal_staff' | 'admin_only'

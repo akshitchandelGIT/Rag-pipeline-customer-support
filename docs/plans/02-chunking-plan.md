@@ -212,6 +212,11 @@ class DocumentChunk:
 ```
 
 ### 8.2 Deterministic Chunk Identification
+
+> [!NOTE]
+> **Historical Design Note (Superseded by Decision D-004):**
+> Deterministic UUID v5 chunk identification described below was subsequently superseded by project-wide RFC 4122 UUID v4 standardization (see `docs/DECISIONS.md` §D-004 and `docs/specs/SPEC-02-chunking.md` §13).
+
 - **UUID v5 Formulation:** Chunk IDs are generated deterministically:
   $$\text{chunk\_id} = \text{str}(\text{uuid5}(\text{NAMESPACE\_URL}, f\text{"\{document\_id\}\#\{chunk\_index\}"}))$$
 - **Database PK Decoupling:** `chunk_id` is an application-level identifier. We **do not assume** the database primary key `knowledge_base_articles.id` accepts UUID strings until confirmed by backend teammate Tarun Saini. If the database uses `BIGSERIAL`, `chunk_id` remains an application-level traceability identifier.
