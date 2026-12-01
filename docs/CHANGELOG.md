@@ -2,6 +2,119 @@
 
 Meaningful, reviewable changes only. Add date, milestone, summary, tests, and commit reference (if available).
 
+## Milestone M6: Stage 9 Audit & Closure Finalization
+- Date: 2026-12-01
+- Milestone: M6 Finalization — Database Storage & pgvector Integration
+- Summary: Completed Stage 9 final read-only audit and focused remediation before milestone closure:
+  1. Remediated `M6-FU-01`: Restricted Docker port binding in `docker/docker-compose.rag-db.yml` to `127.0.0.1:${RAG_POSTGRES_PORT:-5434}:5432` and validated via `docker compose config`.
+  2. Remediated `M6-FU-03`: Added explicit `not isinstance(..., bool)` guards to `chunk_index` in `PgVectorStore._validate_chunk_common` (`src/rag/storage/store.py`) and integer/float validation in `StorageConfig` and `KBArticleResult` (`src/rag/storage/models.py`).
+  3. Added 6 unit tests in `tests/test_m6_storage.py` (`TestM6FinalizationBoolRejection`).
+  4. Updated `docs/design/06-database-pgvector-storage.md`, `docs/STATUS.md`, and `docs/CHANGELOG.md` with reconciled follow-up statuses (`M6-FU-01` and `M6-FU-03` resolved; `M6-FU-02` HNSW deferred by design; `M6-FU-04` M7 harness next milestone).
+- Tests: 152/152 M6 storage tests passing; 231/231 total repository regression tests passing in 20.85s (`.venv/bin/python3 -m pytest`).
+
+## Milestone M6: Stage 8 — Documentation Completion
+- Date: 2026-12-01
+- Milestone: M6 Stage 8 — Database Storage & pgvector Integration
+- Summary: Completed subsystem documentation and reconciled project status for M6 Stages 1–7:
+  1. Created `docs/design/06-database-pgvector-storage.md` documenting the M6 architecture, isolated Docker setup (port `5434`), `StorageConfig` environment variables, schema (`a60f22bfa6a3`) and RLS (`b71e33cfa5d2`, `app_user`), `PgVectorStore` ingestion/replacement/retrieval APIs, real-corpus representative retrieval results, test execution commands, backend/LangGraph integration notes, and the durable follow-up register (`M6-FU-01` through `M6-FU-04`).
+  2. Updated `docs/README.md` with links to all Milestone M6 plans, specs, design docs, and `tests/test_m6_storage.py`.
+  3. Updated `docs/STATUS.md` to reflect M6 Stages 1–8 completion, Stage 9 closeout next step, and the durable follow-up register (preserving `M6-FU-01` localhost-only Docker port-binding hardening).
+- Tests: Documentation-only stage; 225/225 repository regression tests remain verified passing from Stage 7.
+
+## Milestone M6: Stage 7 — Real Corpus Ingestion-to-Retrieval Validation
+- Date: 2026-12-01
+- Milestone: M6 Stage 7 — Database Storage & pgvector Integration
+- Summary: Validated the complete end-to-end knowledge pipeline (`data/raw/` -> M3 chunker -> M5 `SentenceTransformerEmbeddingClient` (`all-MiniLM-L6-v2`, 384-d) -> M6 `PgVectorStore.replace_document_chunks` -> M6 `PgVectorStore.query_similar`) in `tests/test_m6_storage.py` (`TestM6Stage7RealCorpusEndToEnd`). Key deliverables:
+  1. Processed all 10 raw Markdown documents (5 Org A = 56 chunks, 5 Org B = 57 chunks, 113 total chunks) and generated real 384-dimensional normalized embeddings using locally cached `sentence-transformers/all-MiniLM-L6-v2`.
+  2. Ingested chunks idempotently per document via `replace_document_chunks` into isolated `rag_storage_db` (port 5434) with canonical tenant UUIDs (`11111111-1111-4111-8111-111111111111` for Org A, `22222222-2222-4222-8222-222222222222` for Org B).
+  3. Evaluated representative natural-language queries across `public`, `internal_staff`, and `admin_only` tiers, confirming high semantic relevance (top cosine similarity scores `0.5894`–`0.7837`), strict cross-tenant isolation, and pre-filtered access-tier enforcement.
+- Tests: 1/1 Stage 7 end-to-end test passing in 9.33s; 146/146 M6 storage tests passing; 225/225 total repository regression tests passing in 21.71s (`.venv/bin/python3 -m pytest`).
+
+## Milestone M6: Stage 6 — Security & Storage Test Hardening
+- Date: 2026-12-01
+- Milestone: M6 Stage 6 — Database Storage & pgvector Integration
+- Summary: Audited M6 Stages 1–5 tests for uncovered security and reliability gaps and added targeted hardening tests in `tests/test_m6_storage.py` (`TestM6Stage6SecurityHardening`):
+  1. `test_live_delete_document_cross_tenant_isolation`: Verified `delete_document(shared_doc_id, org_a)` never deletes `org_b`'s chunks sharing the same `document_id`.
+  2. `test_live_rls_enforced_with_app_user_role`: Verified `PgVectorStore` operations (`insert_chunks`, `query_similar`, `delete_document`) and fail-closed RLS (0 rows visible when `app.current_org_id` is unset or belongs to another tenant) using the non-superuser `app_user` role.
+  3. `test_live_sql_injection_resistance`: Verified SQLi payloads in `org_id` and `authorized_tiers` are rejected in pre-flight validation (`StorageValidationError`), while SQLi payloads in `title` and `content` are safely stored and retrieved verbatim via parameterized SQL.
+- Tests: 3/3 Stage 6 hardening tests passing; 145/145 M6 storage tests passing; 224/224 total repository regression tests passing in 15.97s (`.venv/bin/python3 -m pytest`).
+
+## Milestone M6: Stage 5 — Exact Vector Similarity Retrieval
+- Date: 2026-12-01
+- Milestone: M6 Stage 5 — Database Storage & pgvector Integration
+- Summary: Implemented pre-filtered exact cosine similarity search in `PgVectorStore.query_similar` (`src/rag/storage/store.py`). Key deliverables:
+  1. Implemented `query_similar(query_vector, org_id, authorized_tiers, limit=5) -> List[KBArticleResult]` with pre-flight in-memory validation of `org_id` (RFC 4122 UUID v4), `authorized_tiers` (non-empty sequence of `VALID_ACCESS_LEVELS`), `query_vector` (384 finite floats), and `limit` (`int > 0`, excluding `bool`).
+  2. Implemented parameterized exact cosine distance SQL (`embedding <=> %(query_vector)s::vector`) with `WHERE org_id = %(org_id)s AND access_level = ANY(%(authorized_tiers)s)` applied strictly before `ORDER BY ... ASC` and `LIMIT %(limit)s`, without HNSW.
+  3. Scoped query execution inside `conn.transaction()` with `set_tenant_session_context(conn, org_id)` for RLS defense-in-depth.
+  4. Mapped results to `KBArticleResult` with `similarity_score = round(float(score), 4)` matching Shared Team Contract v3.0 §5.
+  5. Authored 22 new tests in `tests/test_m6_storage.py` (16 offline validation tests and 6 live PostgreSQL integration tests covering cosine ranking, tenant isolation, access-tier prefiltering before `LIMIT`, empty results, limit enforcement, and DB error handling).
+- Tests: 22/22 Stage 5 tests passing; 142/142 M6 storage tests passing; 221/221 total repository regression tests passing in 15.99s (`.venv/bin/python3 -m pytest`).
+
+## Milestone M6: Stage 4 — Storage Repository & Ingestion Implementation
+- Date: 2026-12-01
+- Milestone: M6 Stage 4 — Database Storage & pgvector Integration
+- Summary: Implemented the core storage repository `PgVectorStore` in `src/rag/storage/store.py` providing idempotent organization seeding, batch embedded chunk ingestion, fail-safe transactional document replacement, scoped document deletion, and chunk counting. Key deliverables:
+  1. Implemented `PgVectorStore` class supporting optional external or lazily-created connection pools, context manager lifecycle management, and clean resource release (`close()`).
+  2. Implemented `seed_organizations` with strict 3-tuple validation (`org_id`, `name`, `slug`), canonical UUID v4 validation, and parameterized SQL with `ON CONFLICT (id) DO NOTHING`.
+  3. Implemented `insert_chunks` with comprehensive pre-flight in-memory validation (enforcing type integrity, RFC 4122 UUID v4 formatting for chunk/doc/org IDs, valid access tiers, 384-dimensional finite float embeddings, contiguous chunk indices, non-empty text, and strict tenant homogeneity across batches) before issuing parameterized `INSERT ... ON CONFLICT (id) DO NOTHING` with transaction-scoped tenant context hook.
+  4. Implemented `replace_document_chunks` implementing Decision D-004 fail-safe 3-stage protocol: (a) In-memory pre-flight validation of document ID, tenant ID, chunk list, sequential contiguous chunk index ordering (`0..M-1`), and batch chunk ID uniqueness; (b) Scoped deletion (`DELETE WHERE org_id = %s AND document_id = %s`); (c) Batch insertion of new chunks inside an atomic transaction, ensuring automatic rollback on any failure with zero ghost rows or lost chunks. Supports empty chunk sequence for purge.
+  5. Implemented `delete_document` scoped by validated `document_id` and `org_id` inside transaction with tenant session context.
+  6. Implemented `get_chunk_count` supporting both global and tenant-scoped article counts.
+  7. Exported `PgVectorStore` in `src/rag/storage/__init__.py`.
+  8. Authored 40 new unit and integration tests in `tests/test_m6_storage.py` (totaling 120 tests in file): 5 initialization/pool tests, 25 pre-flight in-memory validation tests (zero DB calls), and 10 live integration tests verifying live seeding, batch insertion, idempotency, document replacement, empty purge, cross-tenant isolation, atomic rollback on failure, scoped deletion, chunk counts, and an end-to-end full corpus ingestion smoke test processing all 10 raw documents (56 Org A chunks, 57 Org B chunks, 113 total chunks) with direct database vector verification.
+- Tests: 120/120 storage tests passing; 199/199 total repository regression tests passing cleanly in 15.90s (`.venv/bin/python3 -m pytest`), covering M1 (13), M3 (23), M4 (34), M5 (9), and M6 Stages 1–4 (120).
+
+## Milestone M6: Stage 3 — Connection Pool Management, DDL Engine & RLS Session Hooks
+- Date: 2026-12-01
+- Milestone: M6 Stage 3 — Database Storage & pgvector Integration
+- Summary: Implemented the database connection layer in `src/rag/storage/connection.py`, establishing connection pooling, health checks, programmatic DDL schema execution, and leak-proof tenant session context hooks. Key deliverables:
+  1. Implemented `create_connection_pool` using `psycopg_pool.ConnectionPool` with automatic `pgvector` registration on connection creation (`configure_connection`) and strict session reset callback (`reset_connection`) that rolls back active transactions and clears `app.current_org_id` before returning connections to the pool.
+  2. Implemented `check_connection` health probe with timeout handling.
+  3. Implemented `validate_storage_uuid_v4` strictly enforcing RFC 4122 UUID v4 formatting (canonical lowercase, version 4) on all tenant/document IDs before SQL dispatch, raising `StorageValidationError` and fast-failing untrusted inputs.
+  4. Implemented transaction-scoped tenant context hooks: `set_tenant_session_context` using parameterized PostgreSQL `SELECT set_config('app.current_org_id', %s, true);`, `reset_tenant_session_context`, and context manager `tenant_session_context` that guarantees automatic cleanup in a `finally` block even on unhandled application exceptions.
+  5. Implemented `initialize_schema` supporting programmatic, idempotent DDL execution (`drop_existing=True/False`) independent of Docker volume initialization, creating extensions, tables, B-Tree indexes, RLS policies, and fixed Contract v3.0 §1 test organizations (`11111111-1111-1111-1111-111111111111` for Org A, `22222222-2222-2222-2222-222222222222` for Org B).
+  6. Exported public interface functions in `src/rag/storage/__init__.py`.
+  7. Authored 27 new unit and integration tests in `tests/test_m6_storage.py` (80 tests total in file) covering UUID validation, pool creation and timeouts, health probes, transaction-scoped context management, pool anti-leakage across reused connections, and idempotent schema initialization.
+- Tests: 80/80 storage tests passing; 159/159 total repository regression tests passing cleanly in 17.10s (`.venv/bin/python3 -m pytest -v`), covering M1 (13), M3 (23), M4 (34), M5 (9), and M6 Stages 1–3 (80).
+
+## Milestone M6: Stage 2 — Isolated Docker Database & Initialization DDL
+- Date: 2026-11-30
+- Milestone: M6 Stage 2 — Database Storage & pgvector Integration
+- Summary: Authored and validated the dedicated Docker Compose specification and initialization DDL for an isolated local PostgreSQL 16 + pgvector environment. Key deliverables:
+  1. Created `docker/docker-compose.rag-db.yml` defining service `rag_postgres`, container `rag_pgvector_db`, host port `5434:5432` (preventing collisions with host PG `5432` and backend container `5433`), isolated volume `rag_pgvector_data`, read-only initialization mount `./init-rag-db.sql:/docker-entrypoint-initdb.d/init-rag-db.sql:ro`, and health check.
+  2. Created `docker/init-rag-db.sql` establishing database schema strictly matching backend migration `a60f22bfa6a3`: extensions `uuid-ossp` and `vector`; table `organizations`; table `knowledge_base_articles` with `id UUID PRIMARY KEY`, `org_id UUID FK`, `document_id UUID`, `chunk_index INT`, `access_level VARCHAR(32)` (`chk_kb_access_level`), `embedding VECTOR(384)`, and timestamps; B-tree indexes (`idx_kb_lookup`, `ix_knowledge_base_articles_document_id`, `ix_knowledge_base_articles_org_id`, `ix_knowledge_base_articles_access_level`); Row-Level Security policy matching backend migration `b71e33cfa5d2` (`tenant_isolation_policy` on `app.current_org_id`); non-superuser application role `app_user` for RLS testing; and idempotent seeding of fixed Contract v3.0 §1 test organizations (`11111111-1111-1111-1111-111111111111` for Org A, `22222222-2222-2222-2222-222222222222` for Org B).
+  3. Validated Docker Compose syntax and configuration offline via PyYAML and `docker compose config` with zero container launch.
+  4. Verified strict environmental isolation: zero containers started or running, zero modifications to shared backend repository or containers.
+- Tests: Offline YAML and SQL schema structural validation verified; 132/132 repository regression tests remain passing.
+
+## Milestone M6: Stage 1 — Environment, Dependencies & Storage Models
+- Date: 2026-11-30
+- Milestone: M6 Stage 1 — Database Storage & pgvector Integration
+- Summary: Implemented Stage 1 of Milestone M6, establishing the database storage dependencies, environment configuration, custom exception hierarchy, and foundational data models for PostgreSQL + pgvector integration. Key deliverables:
+  1. Updated `requirements.txt` with bounded database driver dependencies: `psycopg[binary]>=3.1.0,<3.3.0`, `psycopg-pool>=3.1.0,<3.3.0`, `pgvector>=0.2.5,<0.4.0`. Installed cleanly in `.venv` (`psycopg==3.2.13`, `psycopg-pool==3.2.8`, `pgvector==0.3.6`) preserving pre-existing packages without version regressions.
+  2. Created `.env.example` documenting all `RAG_POSTGRES_*` environment variables, default host (`localhost`), isolated port (`5434`), default db (`rag_storage_db`), credentials, and connection pool sizing.
+  3. Implemented full custom exception hierarchy in `src/rag/storage/exceptions.py` rooted at `StorageError(Exception)`: `StorageConfigError`, `StorageConnectionError`, `StorageValidationError`, `StorageQueryError`, and `StorageIntegrityError`.
+  4. Implemented `StorageConfig` dataclass in `src/rag/storage/models.py` with immutable defaults, validation for host, port, db, user, password, connection pool bounds, timeout, DSN property generation, and environment loading via `from_env()`.
+  5. Implemented `KBArticleResult` dataclass in `src/rag/storage/models.py` strictly adhering to Shared Team Contract v3.0 Locked §5 (`retrieve_kb` tool contract), with parameter validation (document_id, chunk_index, title, content, access_level, similarity_score, optional chunk_id) and contract dictionary serialization via `to_contract_dict()`.
+  6. Exported models, configuration defaults, and exceptions in `src/rag/storage/__init__.py`.
+  7. Authored 53 offline unit tests in `tests/test_m6_storage.py` verifying exception inheritance, config validation and DSN construction, environment variable parsing, KBArticleResult serialization, and driver package imports. All tests are 100% offline with zero database dependencies.
+- Tests: 53/53 Stage 1 offline unit tests passing; 132/132 total repository tests passing cleanly in 14.30s (`.venv/bin/python3 -m pytest -v`), covering M1 (13), M3 (23), M4 (34), M5 (9), and M6 Stage 1 (53).
+
+## Milestone M3/M6 Alignment: Project-Wide UUID v4 Standardization
+- Date: 2026-11-30
+- Milestone: Architectural Alignment & M6 Preparation (UUID v4 Standardization)
+- Summary: Implemented project-wide UUID v4 standardization across chunking models, chunking engine, tests, specifications, and architecture decisions per senior engineering guidance and Decision D-004. Key changes:
+  1. Replaced deterministic UUID v5 chunk ID derivation with independent RFC 4122 UUID v4 generation (`generate_chunk_id() -> str`) in `src/rag/chunking/models.py`.
+  2. Updated `ChunkingEngine._emit_chunk` in `src/rag/chunking/engine.py` to assign fresh UUID v4 chunk IDs while strictly preserving logical chunk indexing and positioning via `(document_id, chunk_index)`.
+  3. Updated property docstrings for `EmbeddedChunk.id` and `EmbeddedChunk.chunk_id` in `src/rag/embeddings/models.py` from UUID v5 to UUID v4.
+  4. Refactored test matrix case T-19 in `tests/test_m3_chunking.py` into `test_chunk_id_uuid4_generation`, verifying valid RFC 4122 UUID v4 formatting (`validate_uuid_v4`), uniqueness within batch, and independence across repeated runs while logical positions (`document_id`, `chunk_index`, content, `heading_path`) remain 100% identical.
+  5. Updated corpus regression smoke test in `tests/test_m3_chunking.py` to assert valid UUID v4 format and batch uniqueness across all 113 chunks in `data/raw/`.
+  6. Updated synthetic fixtures in `tests/test_m4_embeddings.py` to call parameterless `generate_chunk_id()`.
+  7. Formally recorded Decision D-004 in `docs/DECISIONS.md`.
+  8. Updated chunking specifications (`SPEC-02`), M3 plan (`03-plan`), M4 plan (`04-plan`), and M6 planning/specification documents (`SPEC-06`, `06-plan`, `06-implementation-plan`) to replace UUID v5 assumptions with UUID v4 and transactional document-level replacement idempotency.
+  9. Verified that external contracts (`docs/CONTRACTS.md` §7 for Kaggle tickets) and M4/M5 embedding inference behavior remain 100% unchanged.
+- Tests: 79/79 repository tests passing cleanly in 8.07s (`python3 -m unittest discover tests -v`), including 13 M1, 23 M3, 34 M4, and 9 M5 tests.
+
 ## Milestone M5: Real Embedding Inference — Full Implementation & Verification
 - Date: 2026-11-27
 - Milestone: M5 — Real Embedding Inference Implementation

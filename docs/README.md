@@ -34,6 +34,13 @@
 - `design/05-real-embedding-inference.md` — Milestone M5 subsystem design and empirical benchmark telemetry.
 - `../tests/test_m5_real_inference.py` — Authoritative 9-test integration test suite for real embedding inference.
 
+## Milestone M6: Database Storage & pgvector Integration
+- `plans/06-database-pgvector-plan.md` — Milestone M6 architecture and development plan.
+- `plans/06-database-pgvector-implementation-plan.md` — Milestone M6 staged implementation plan (Stages 1–9).
+- `specs/SPEC-06-database-pgvector-integration.md` — Milestone M6 technical specification (Database Storage & pgvector Integration).
+- `design/06-database-pgvector-storage.md` — Milestone M6 design, operations, retrieval usage, and durable follow-up register.
+- `../tests/test_m6_storage.py` — Authoritative 146-test offline, live pgvector, security hardening, and real-corpus end-to-end suite.
+
 ## Subdirectories
 - `experiments/` — experiment configurations and results as they become meaningful.
 - `design/` — detailed design documents for subsystems as they emerge.

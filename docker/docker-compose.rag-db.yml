@@ -1,0 +1,34 @@
+# =============================================================================
+# RAG Subsystem — Isolated PostgreSQL + pgvector Docker Compose
+#
+# Milestone M6 deliverable grounded in:
+# - docs/specs/SPEC-06-database-pgvector-integration.md
+# - docs/plans/06-database-pgvector-implementation-plan.md
+#
+# Dedicated local development container completely decoupled from shared backend.
+# Uses host port 5434 to prevent collisions with host PG (5432) and backend (5433).
+# =============================================================================
+
+services:
+  rag_postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag_pgvector_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${RAG_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${RAG_POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${RAG_POSTGRES_DB:-rag_storage_db}
+    ports:
+      - "127.0.0.1:${RAG_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - rag_pgvector_data:/var/lib/postgresql/data
+      - ./init-rag-db.sql:/docker-entrypoint-initdb.d/init-rag-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RAG_POSTGRES_USER:-postgres} -d ${RAG_POSTGRES_DB:-rag_storage_db}"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  rag_pgvector_data:
+    name: rag_pgvector_data
