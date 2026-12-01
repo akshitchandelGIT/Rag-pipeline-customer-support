@@ -167,9 +167,9 @@ class DocumentChunk:
 # -----------------------------------------------------------------------------
 
 
-def generate_chunk_id(document_id: str, chunk_index: int) -> str:
-    """Produce deterministic RFC 4122 UUID v5 string from document_id and chunk_index."""
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document_id}#{chunk_index}"))
+def generate_chunk_id() -> str:
+    """Produce canonical RFC 4122 UUID v4 string for chunk identification."""
+    return str(uuid.uuid4())
 
 
 def estimate_tokens(text: str) -> int:

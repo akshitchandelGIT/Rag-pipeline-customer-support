@@ -202,7 +202,7 @@ class ChunkingEngine:
         token_count = estimate_tokens(full_content)
 
         chunk = DocumentChunk(
-            chunk_id=generate_chunk_id(self.metadata.document_id, self.current_chunk_index),
+            chunk_id=generate_chunk_id(),
             document_id=self.metadata.document_id,
             org_id=self.metadata.org_id,
             access_level=self.metadata.access_level,

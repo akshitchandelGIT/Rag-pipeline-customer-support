@@ -27,7 +27,7 @@ It translates the approved milestone plan ([02-chunking-plan.md](../plans/02-chu
 - Sizing heuristics, token approximation boundaries, and full-chunk overhead accounting.
 - Atomic table preservation and continuation header re-injection rules.
 - Transparent, non-truncating two-zone fallback protocol for oversized indivisible content.
-- Deterministic UUID v5 chunk identification decoupled from database primary-key data types.
+- RFC 4122 UUID v4 chunk identification decoupled from database primary-key data types.
 - Strict metadata inheritance (`org_id`, `access_level`, `document_id`) enforcing zero cross-tenant leakage.
 - Detailed unit test suite specifications for Milestone M3, including explicit Zone 1 and Zone 2 oversized tests.
 
@@ -287,7 +287,7 @@ from typing import Optional, List
 @dataclass(frozen=True)
 class DocumentChunk:
     # Mandatory Contract Fields (mapped to database columns)
-    chunk_id: str          # Deterministic UUID v5 string
+    chunk_id: str          # Canonical RFC 4122 UUID v4 string
     document_id: str       # UUID v4 of parent document
     org_id: str            # UUID v4 of tenant
     access_level: str      # 'public' | 'internal_staff' | 'admin_only'
@@ -313,11 +313,13 @@ class DocumentChunk:
 
 ---
 
-## 13. Deterministic Chunk ID Generation
+## 13. UUID v4 Chunk Identification
 
-### 13.1 UUID v5 Formulation
-Chunk identifiers must be generated deterministically to ensure reproducible, idempotent execution:
-$$\text{chunk\_id} = \text{str}(\text{uuid}.\text{uuid5}(\text{uuid}.\text{NAMESPACE\_URL}, f\text{"\{document\_id\}\#\{chunk\_index\}"}))$$
+### 13.1 UUID v4 Generation
+Chunk identifiers are generated as independent RFC 4122 UUID v4 strings:
+$$\text{chunk\_id} = \text{str}(\text{uuid}.\text{uuid4}())$$
+
+Each newly generated chunk receives a unique UUID v4. Logical chunk identity and positioning within a document are tracked via `(document_id, chunk_index)`. Deterministic chunk IDs (formerly UUID v5) are superseded in favor of project-wide UUID v4 standardization (Decision D-004). Idempotency during re-ingestion is managed via transactional document-level replacement (§14.1), not chunk ID determinism.
 
 ### 13.2 Database Primary-Key Decoupling
 - `chunk_id` is an **application-level identifier**.
@@ -393,7 +395,7 @@ The test suite (`tests/test_m3_chunking.py`) must implement 17 explicit automate
 | `test_oversized_zone2_sentence_split` | Single table row of **900 estimated tokens** | Asserts chunk is split at sentence boundary; `is_split_item == True`; `is_oversized == True`; 0 content lost. |
 | `test_metadata_propagation` | Valid frontmatter fixture | Asserts `org_id`, `access_level`, `title`, and `document_id` match parent on 100% of chunks. |
 | `test_sequential_indexing` | Multi-chunk document | Asserts `chunk_index` values are strictly sequential: $0, 1, \dots, N-1$. |
-| `test_deterministic_uuid5` | Repeated execution | Asserts `chunk_id` is valid RFC 4122 UUID v5 matching `(document_id, chunk_index)`. |
+| `test_chunk_id_uuid4_generation` | Multi-section doc & repeated runs | Asserts `chunk_id` is valid RFC 4122 UUID v4, unique within batch, and distinct across repeated runs while logical positions remain identical. |
 | `test_tenant_isolation_org_a` | Org A fixture | Asserts all generated chunks contain strictly `11111111-1111-4111-8111-111111111111`. |
 | `test_interleaved_batch_isolation` | Alternating Org A and Org B in loop | Asserts 0% cross-tenant contamination or state leakage. |
 
@@ -404,7 +406,7 @@ The test suite (`tests/test_m3_chunking.py`) must implement 17 explicit automate
 Milestone M3 implementation will proceed in the following sequential order:
 
 1. **Deliverable 1: Data Models (`src/rag/chunking/models.py`)**  
-   Implement `DocumentChunk`, `ParsedSection`, and metadata dataclasses with UUID v5 logic.
+   Implement `DocumentChunk`, `ParsedSection`, and metadata dataclasses with UUID v4 logic (standardized per D-004).
 2. **Deliverable 2: Structural Parser (`src/rag/chunking/parser.py`)**  
    Implement the bounded FSM parser, code-fence heading suppression, table identification, and section tree builder.
 3. **Deliverable 3: Chunker Engine (`src/rag/chunking/engine.py`)**  
@@ -436,7 +438,7 @@ Milestone M3 implementation will proceed in the following sequential order:
 > [!NOTE]
 > **Post-M2 Resolution Note (Shared Team Contract v3.0 Locked):**
 > Items 1–3 were subsequently resolved and locked in Shared Team Contract v3.0 (see `docs/plans/03-chunking-implementation-plan.md`):
-> - Database PK `knowledge_base_articles.id` is confirmed as `UUID` accepting user-supplied UUID v5 strings.
+> - Database PK `knowledge_base_articles.id` is confirmed as `UUID` accepting user-supplied UUID v4 strings (standardized from earlier UUID v5 design per Decision D-004).
 > - No `metadata JSONB` column is present; secondary audit attributes are tracked in application manifests.
 > - Target embedding dimension is locked at 1536.
 > Item 4 (Corpus Expansion Timeline) remains the only active external delivery dependency.
@@ -450,7 +452,7 @@ Milestone M3 implementation will proceed in the following sequential order:
 
 ## 20. Testable Acceptance Criteria
 
-- [ ] `src/rag/chunking/models.py` implemented with immutable `DocumentChunk` and deterministic UUID v5 generation.
+- [x] `src/rag/chunking/models.py` implemented with immutable `DocumentChunk` and RFC 4122 UUID v4 generation (standardized per Decision D-004).
 - [ ] `src/rag/chunking/parser.py` implemented using Python standard library with zero external dependencies.
 - [ ] Bounded FSM parser correctly ignores `# Heading` comments inside code fences.
 - [ ] Heading breadcrumbs (`[Document: Title > Section]`) formatted and injected directly into chunk `content`.

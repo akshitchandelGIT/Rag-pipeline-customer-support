@@ -157,12 +157,12 @@ class EmbeddedChunk:
 
     @property
     def id(self) -> str:
-        """Database primary key (UUID v5), aliasing chunk.chunk_id."""
+        """Database primary key (UUID v4), aliasing chunk.chunk_id."""
         return self.chunk.chunk_id
 
     @property
     def chunk_id(self) -> str:
-        """Original RFC 4122 UUID v5 chunk identifier."""
+        """Original RFC 4122 UUID v4 chunk identifier."""
         return self.chunk.chunk_id
 
     @property
