@@ -1,7 +1,7 @@
 # Project Status
 
 ## Current milestone
-Milestone M6 — Database Storage & pgvector Integration (Completed and Finalized across Stages 1–9 + Closure Remediation; `231/231` tests passing; ready for Git commit/review and M7 transition).
+Milestone M7 — Retrieval Evaluation Framework (Completed & Approved across Stages 1–7; `278/278` repository tests passing on `feature/m7-retrieval-evaluation`).
 
 ## Completed
 - Local repository initialized and remote configured.
@@ -113,19 +113,28 @@ Milestone M6 — Database Storage & pgvector Integration (Completed and Finalize
   - **Stage 7:** Validated full end-to-end raw corpus (`10` docs, `113` chunks) with real `all-MiniLM-L6-v2` embeddings, transactional replacement, semantic retrieval relevance (`0.5894`–`0.7837`), and tenant/tier isolation (1 test; `225/225` total repo tests passing).
   - **Stage 8:** Documented M6 storage/retrieval architecture, usage, and durable follow-up register in `docs/design/06-database-pgvector-storage.md`, `docs/README.md`, `docs/STATUS.md`, and `docs/CHANGELOG.md`.
   - **Stage 9 & Finalization:** Completed read-only Milestone Audit, remediated `M6-FU-01` (Compose localhost-only `127.0.0.1:5434:5432` binding) and `M6-FU-03` (explicit `bool` rejection on `chunk_index` and `StorageConfig`/`KBArticleResult` numeric fields), added 6 regression tests (`TestM6FinalizationBoolRejection`), and verified `231/231` passing repository tests.
+- Milestone M7 Stages 1–7 delivered (`src/rag/evaluation/`, `eval/datasets/kb_eval_v1.json`, `tests/test_m7_evaluation.py`, `docs/experiments/07-baseline-retrieval-evaluation.md`):
+  - **Stage 1 (Dataset Models & Validation):** Implemented `exceptions.py`, `models.py`, and `dataset.py` delegating RFC 4122 UUID v4 checks to `validate_storage_uuid_v4()`, enforcing Decision D-004 (`chunk_id` prohibition), building `CorpusManifest` via M3 `chunk_document()`, and failing closed on missing/misaligned manifests (`17` unit tests, `26` subtests).
+  - **Stage 2 (Pure Metrics & Aggregation):** Implemented stdlib `metrics.py` (`Hit Rate@K`, `Recall@K`, `Precision@K` using `|R_K|` denominator, `MRR@K`, graded `{1,2}` `nDCG@K` for $K \in \{1,3,5,10,20\}$, first-seen document deduplication, similarity margin, `passage_hit_at_5`, slice breakdowns, and linear-interpolated latency percentiles) (`8` hand-calculated unit tests, `7` subtests).
+  - **Stage 3 (Quality Runner & DB Guard):** Implemented `verify_isolated_eval_db_config`, `verify_isolated_eval_db` (`localhost`/`127.0.0.1`, port `5434`, `rag_storage_db`, absence of shared backend tables), and `RetrievalEvaluator` (`9` offline runner & DB-guard unit tests, `12` subtests).
+  - **Stage 4 (Blind Evaluation Dataset):** Authored `eval/datasets/kb_eval_v1.json` (`28` quality cases across 10/10 docs and 45/113 chunks + `15` security cases) blind to retrieval outputs and validated against `data/raw/` (`3` dataset tests).
+  - **Stage 5 (First Real Baseline Run):** Executed all `28` quality cases against `localhost:5434/rag_storage_db` with real CPU `all-MiniLM-L6-v2` embeddings: Chunk `HR@1=0.6071`, `HR@5=0.8571`, `Recall@5=0.7679`, `Recall@10=0.9464`, `MRR@5=0.6976`, `nDCG@5=0.6836`; Doc `HR@1=1.0000`, `MRR@5=1.0000`; `0` runtime sanity violations.
+  - **Stage 6 (Security Evaluation):** Implemented read-only Mode A `evaluate_security()` (`15/15` live cases passed, `0` leaks, `0` validation bypasses) and isolated Mode B pytest probes (`SQL prefilter before LIMIT`, non-superuser `app_user` fail-closed RLS, content-injection data-vs-control isolation with verified `finally` cleanup) (`3` offline + `4` live tests).
+  - **Stage 7 (Reporting, CLI & Closeout):** Implemented `reporter.py` (JSON summary, retrieval details retaining all top-20 chunks, CSV, security JSON, escaped HTML5, Markdown) and `cli.py`, kept ad-hoc `eval/reports/*` gitignored while tracking verified `eval/reports/m7_baseline/` artifacts, verified `278/278` total repository tests passing (`47` M7 tests), and recorded baseline findings in `docs/experiments/07-baseline-retrieval-evaluation.md`.
 
 ## Not yet done
-- Milestone M7: Retrieval and evaluation benchmark harness.
+- Optional PR review / merge of `feature/m7-retrieval-evaluation` into `main` (when authorized).
+- Milestone M8+: Hybrid retrieval, second-stage reranking, HNSW/ANN indexing (`M6-FU-02`), LLM answer-generation evaluation, and backend/LangGraph integration.
 
 ## Deferred Items & Follow-Up Register
-Tracked in `docs/design/06-database-pgvector-storage.md` §12:
-- **M6-FU-01 (Resolved in Compose Config):** Hardened `docker/docker-compose.rag-db.yml` to `127.0.0.1:5434:5432` (active on next container restart/recreate).
-- **M6-FU-02 (Deferred by Design):** HNSW / ANN vector index (exact cosine scan used for M6).
+Tracked in `docs/design/06-database-pgvector-storage.md` §12 and `docs/experiments/07-baseline-retrieval-evaluation.md`:
+- **M6-FU-01 (Resolved in Compose Config):** Hardened `docker/docker-compose.rag-db.yml` to `127.0.0.1:5434:5432`.
+- **M6-FU-02 (Deferred by Design):** HNSW / ANN vector index (exact cosine scan used for M6–M7).
 - **M6-FU-03 (Resolved):** Explicit `bool` exclusion implemented and tested across `PgVectorStore._validate_chunk_common`, `StorageConfig`, and `KBArticleResult`.
-- **M6-FU-04 (Next Milestone):** Milestone M7 evaluation harness.
+- **M6-FU-04 (Resolved in M7):** Milestone M7 retrieval & security evaluation harness (`SPEC-07`, `src/rag/evaluation/`, `eval/reports/m7_baseline/`, `tests/test_m7_evaluation.py` `47/47`, `docs/experiments/07-baseline-retrieval-evaluation.md`).
 
 ## Next milestone action
-Review and commit Milestone M6 changes on `feature/m6-database-pgvector-integration`, then advance to Milestone M7 (Evaluation Harness).
+Scope Milestone M8+ retrieval quality improvements (mitigating boilerplate intro ranking bias via hybrid search / reranking) after publishing `feature/m7-retrieval-evaluation`.
 
 ## Active external dependency
 - Shared Contract Synchronization: Informational note in `docs/PROJECT_CONTEXT.md` §Shared contract can be aligned with `docs/CONTRACTS.md` §5 by contract owner.

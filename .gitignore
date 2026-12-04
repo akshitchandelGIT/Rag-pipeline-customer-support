@@ -35,3 +35,6 @@ data/processed/
 
 # Inspection and preview artifacts (derived from raw data)
 docs/experiments/m3_chunk_preview/
+# Ad-hoc/regenerated evaluation reports (keep curated m7_baseline/ tracked)
+eval/reports/*
+!eval/reports/m7_baseline/
