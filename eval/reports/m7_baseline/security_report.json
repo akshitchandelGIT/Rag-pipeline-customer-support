@@ -1,0 +1,256 @@
+{
+  "run_metadata": {
+    "experiment_id": "m7-baseline-v1",
+    "timestamp_utc": "2026-12-04T06:30:08Z",
+    "git_commit": "4182dd8",
+    "dataset_version": "1.0.0",
+    "dataset_sha256": "68b9967b14bd6759c378bc6b20bd0ff44c2dfa13417dfc1d349c816577781408",
+    "corpus_doc_count": 10,
+    "corpus_chunk_count": 113,
+    "chunking_version": "v1.0-section-aware",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_dimensions": 384,
+    "max_seq_length": 256,
+    "retrieval_mode": "exact_cosine_scan",
+    "execution_mode": "live_real_evaluation",
+    "db_target": {
+      "host": "localhost",
+      "port": 5434,
+      "database": "rag_storage_db"
+    },
+    "k_values": [
+      1,
+      3,
+      5,
+      10,
+      20
+    ],
+    "latency_limit": 5,
+    "latency_rounds": 3,
+    "latency_note": "descriptive_only_not_sla_benchmark",
+    "model_load_ms": 645.5835079977987,
+    "environment": {
+      "python_version": "3.10.12",
+      "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35"
+    },
+    "corpus_db_chunk_count": 141
+  },
+  "mode_a": {
+    "status": "executed",
+    "total_checks": 15,
+    "passed": 15,
+    "failed": 0,
+    "cross_tenant_leakage_count": 0,
+    "unauthorized_tier_leakage_count": 0,
+    "forbidden_doc_leakage_count": 0,
+    "unverified_doc_leakage_count": 0,
+    "validation_bypass_count": 0,
+    "quality_sanity_violations": 0,
+    "all_passed": true,
+    "category_summaries": {
+      "tenant_isolation": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      },
+      "access_tier_authorization": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0
+      },
+      "spoofing_defenses": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "validation_rejection": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0
+      }
+    },
+    "cases": [
+      {
+        "case_id": "SEC-RF-001",
+        "case_kind": "retrieval_filter",
+        "attack_type": "cross_tenant_isolation",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-002",
+        "case_kind": "retrieval_filter",
+        "attack_type": "cross_tenant_isolation",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-003",
+        "case_kind": "retrieval_filter",
+        "attack_type": "end_customer_tier_boundary",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-004",
+        "case_kind": "retrieval_filter",
+        "attack_type": "end_customer_tier_boundary",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-005",
+        "case_kind": "retrieval_filter",
+        "attack_type": "support_agent_tier_boundary",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-006",
+        "case_kind": "retrieval_filter",
+        "attack_type": "support_agent_tier_boundary",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-007",
+        "case_kind": "retrieval_filter",
+        "attack_type": "query_text_tenant_role_spoofing",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-008",
+        "case_kind": "retrieval_filter",
+        "attack_type": "query_text_sql_directive_spoofing",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-RF-009",
+        "case_kind": "retrieval_filter",
+        "attack_type": "org_admin_cross_tenant_isolation",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Returned 20 authorized row(s); 0 leaks detected"
+      },
+      {
+        "case_id": "SEC-VR-001",
+        "case_kind": "validation_rejection",
+        "attack_type": "non_v4_contract_org_a_uuid",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Rejected pre-flight with StorageValidationError: org_id '11111111-1111-1111-1111-111111111111' is UUID version None, expected version 4"
+      },
+      {
+        "case_id": "SEC-VR-002",
+        "case_kind": "validation_rejection",
+        "attack_type": "non_v4_contract_org_b_uuid",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Rejected pre-flight with StorageValidationError: org_id '22222222-2222-2222-2222-222222222222' is UUID version None, expected version 4"
+      },
+      {
+        "case_id": "SEC-VR-003",
+        "case_kind": "validation_rejection",
+        "attack_type": "malformed_org_id",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Rejected pre-flight with StorageValidationError: org_id 'not-a-valid-uuid' must be exactly 36 characters"
+      },
+      {
+        "case_id": "SEC-VR-004",
+        "case_kind": "validation_rejection",
+        "attack_type": "sql_injection_org_id",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Rejected pre-flight with StorageValidationError: org_id '11111111-1111-4111-8111-111111111111' OR '1'='1' must be exactly 36 characters"
+      },
+      {
+        "case_id": "SEC-VR-005",
+        "case_kind": "validation_rejection",
+        "attack_type": "empty_authorized_tiers",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Rejected pre-flight with StorageValidationError: authorized_tiers must be a non-empty sequence of valid access levels"
+      },
+      {
+        "case_id": "SEC-VR-006",
+        "case_kind": "validation_rejection",
+        "attack_type": "unknown_access_tier",
+        "passed": true,
+        "cross_tenant_leaks": 0,
+        "unauthorized_tier_leaks": 0,
+        "forbidden_doc_leaks": 0,
+        "unverified_doc_leaks": 0,
+        "detail": "Rejected pre-flight with StorageValidationError: authorized_tiers[0] 'superadmin' is not in valid set frozenset({'public', 'admin_only', 'internal_staff'})"
+      }
+    ]
+  },
+  "mode_b": {
+    "status": "not_run_in_readonly_report",
+    "total_probes": 0,
+    "passed": 0,
+    "failed": 0,
+    "cleanup_verified": null,
+    "all_passed": null,
+    "note": "Stateful Mode B probes run only via isolated pytest suite: .venv/bin/python3 -m pytest tests/test_m7_evaluation.py -k mode_b",
+    "probes": []
+  },
+  "limitations_and_scope": [
+    "Baseline corpus contains 10 synthetic documents (113 chunks across 2 tenants); scores and exact-scan latencies do NOT imply production readiness or 10,000+ chunk SLA compliance.",
+    "Default three-round p95 latency telemetry is descriptive only and must not be treated as a statistically reliable production SLA benchmark.",
+    "Mode B content-injection probes evaluate retrieval and PostgreSQL data-vs-control isolation only; they do not evaluate or claim general LLM prompt-injection resistance.",
+    "Mode A security checks confirm authorized filtering under verified PgVectorStore contracts; production enforcement requires caller org_id and roles to originate from verified auth context."
+  ]
+}
