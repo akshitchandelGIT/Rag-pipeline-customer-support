@@ -251,6 +251,7 @@ class QualityLatencyResult:
     rounds: int
     limit: int
     warmup_ms: Optional[float] = None
+    rerank_ms: Optional[LatencySummary] = None
 
 
 @dataclass(frozen=True)
@@ -327,3 +328,4 @@ class EvalReport:
     quality_result: Optional[QualityEvaluationResult] = None
     security_result: Optional[SecurityEvaluationResult] = None
     mode_b_results: Tuple[ModeBProbeResult, ...] = ()
+    baseline_comparison: Optional[Dict[str, Any]] = None

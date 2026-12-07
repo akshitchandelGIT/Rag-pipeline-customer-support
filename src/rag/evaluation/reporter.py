@@ -220,6 +220,81 @@ def _classify_security_bucket(attack_type: str, case_kind: str) -> str:
 # -----------------------------------------------------------------------------
 
 
+def compute_baseline_comparison(
+    baseline_summary: Mapping[str, Any],
+    quality_result: QualityEvaluationResult,
+) -> Dict[str, Any]:
+    """Compute metric deltas and @20 coverage invariance against a frozen baseline summary."""
+    base_overall = baseline_summary.get("overall_metrics", {})
+    base_meta = baseline_summary.get("run_metadata", {})
+    cur_overall = _round_aggregated_slice(quality_result.overall_metrics)
+
+    base_chunk = base_overall.get("chunk", {})
+    cur_chunk = cur_overall.get("chunk", {})
+    base_doc = base_overall.get("document", {})
+    cur_doc = cur_overall.get("document", {})
+
+    def _bucket_deltas(
+        base_b: Mapping[str, Any], cur_b: Mapping[str, Any]
+    ) -> Dict[str, Dict[str, float]]:
+        deltas: Dict[str, Dict[str, float]] = {}
+        common_ks = sorted(
+            set(base_b.keys()) & set(cur_b.keys()),
+            key=lambda x: int(x) if str(x).isdigit() else 999,
+        )
+        for k_str in common_ks:
+            deltas[k_str] = {
+                metric: round(
+                    float(cur_b[k_str].get(metric, 0.0))
+                    - float(base_b[k_str].get(metric, 0.0)),
+                    4,
+                )
+                for metric in METRIC_NAMES
+            }
+        return deltas
+
+    chunk_deltas = _bucket_deltas(base_chunk, cur_chunk)
+    doc_deltas = _bucket_deltas(base_doc, cur_doc)
+
+    cur_passage = cur_overall.get("mean_passage_hit_at_5")
+    base_passage = base_overall.get("mean_passage_hit_at_5")
+    passage_delta = (
+        round(float(cur_passage) - float(base_passage), 4)
+        if (cur_passage is not None and base_passage is not None)
+        else None
+    )
+
+    at_20_base = base_chunk.get("20", {})
+    at_20_cur = cur_chunk.get("20", {})
+    base_hr20 = at_20_base.get("hit_rate")
+    cur_hr20 = at_20_cur.get("hit_rate")
+    base_rec20 = at_20_base.get("recall")
+    cur_rec20 = at_20_cur.get("recall")
+    preserved = (
+        base_hr20 is not None
+        and cur_hr20 is not None
+        and base_rec20 is not None
+        and cur_rec20 is not None
+        and abs(float(cur_hr20) - float(base_hr20)) < 1e-6
+        and abs(float(cur_rec20) - float(base_rec20)) < 1e-6
+    )
+
+    return {
+        "baseline_experiment_id": base_meta.get("experiment_id"),
+        "baseline_dataset_sha256": base_meta.get("dataset_sha256"),
+        "chunk_deltas": chunk_deltas,
+        "document_deltas": doc_deltas,
+        "mean_passage_hit_at_5_delta": passage_delta,
+        "at_20_invariant": {
+            "baseline_hr_20": base_hr20,
+            "current_hr_20": cur_hr20,
+            "baseline_recall_20": base_rec20,
+            "current_recall_20": cur_rec20,
+            "preserved": preserved,
+        },
+    }
+
+
 def build_eval_report(
     *,
     quality_result: Optional[QualityEvaluationResult] = None,
@@ -233,6 +308,7 @@ def build_eval_report(
     execution_mode: Optional[str] = None,
     db_target: Optional[Mapping[str, Any]] = None,
     extra_metadata: Optional[Mapping[str, Any]] = None,
+    baseline_summary: Optional[Mapping[str, Any]] = None,
 ) -> EvalReport:
     """Assemble an immutable EvalReport cleanly even when parts are omitted."""
     now_utc = timestamp_utc or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -279,11 +355,18 @@ def build_eval_report(
     if extra_metadata:
         base_meta.update(_sanitize_metadata_dict(extra_metadata))
 
+    comparison = (
+        compute_baseline_comparison(baseline_summary, quality_result)
+        if (baseline_summary is not None and quality_result is not None)
+        else None
+    )
+
     return EvalReport(
         run_metadata=base_meta,
         quality_result=quality_result,
         security_result=security_result,
         mode_b_results=tuple(mode_b_results),
+        baseline_comparison=comparison,
     )
 
 
@@ -430,6 +513,11 @@ def serialize_evaluation_summary(report: EvalReport) -> Dict[str, Any]:
                 "warmup_ms": _round3(q_res.latency_summary.warmup_ms),
                 "embed_ms": _serialize_latency_stats(q_res.latency_summary.embed_ms),
                 "db_ms": _serialize_latency_stats(q_res.latency_summary.db_ms),
+                **(
+                    {"rerank_ms": _serialize_latency_stats(q_res.latency_summary.rerank_ms)}
+                    if q_res.latency_summary.rerank_ms is not None
+                    else {}
+                ),
                 "total_ms": _serialize_latency_stats(q_res.latency_summary.total_ms),
             }
             if q_res.latency_summary is not None
@@ -480,7 +568,7 @@ def serialize_evaluation_summary(report: EvalReport) -> Dict[str, Any]:
         "mode_b_probes": sec_report["mode_b"],
     }
 
-    return {
+    payload = {
         "run_metadata": _sanitize_metadata_dict(report.run_metadata),
         "quality_status": quality_status,
         "overall_metrics": overall_metrics,
@@ -491,6 +579,9 @@ def serialize_evaluation_summary(report: EvalReport) -> Dict[str, Any]:
         "per_case_results": per_case,
         "limitations_and_scope": list(DEFAULT_LIMITATIONS_AND_SCOPE),
     }
+    if report.baseline_comparison is not None:
+        payload["baseline_comparison"] = report.baseline_comparison
+    return payload
 
 
 def serialize_retrieval_details(report: EvalReport) -> Dict[str, Any]:
@@ -765,8 +856,10 @@ def render_html_report(report: EvalReport) -> str:
     # Latency section
     if latency:
         lat_rows = []
-        for metric_key in ("embed_ms", "db_ms", "total_ms"):
-            bucket = latency.get(metric_key, {})
+        for metric_key in ("embed_ms", "db_ms", "rerank_ms", "total_ms"):
+            bucket = latency.get(metric_key)
+            if not isinstance(bucket, Mapping):
+                continue
             lat_rows.append(
                 "<tr>"
                 f"<td><code>{_esc(metric_key)}</code></td>"
@@ -1059,8 +1152,11 @@ def render_markdown_summary(report: EvalReport) -> str:
     overall = summary["overall_metrics"]
     sec = summary["security_results"]
 
+    is_reranked = meta.get("retrieval_mode") == "exact_cosine_scan_with_rerank"
+    title_prefix = "M8 Reranked Retrieval" if is_reranked else "M7 Retrieval"
+
     lines = [
-        f"# M7 Retrieval Evaluation Summary ({meta.get('experiment_id')})",
+        f"# {title_prefix} Evaluation Summary ({meta.get('experiment_id')})",
         "",
         f"- **Timestamp (UTC):** {meta.get('timestamp_utc')}",
         f"- **Git Commit:** `{meta.get('git_commit')}`",
@@ -1068,12 +1164,18 @@ def render_markdown_summary(report: EvalReport) -> str:
         f"- **Dataset:** `{meta.get('dataset_version')}` (`sha256: {meta.get('dataset_sha256')}`)",
         f"- **Corpus:** {meta.get('corpus_doc_count')} docs / {meta.get('corpus_chunk_count')} chunks (`{meta.get('chunking_version')}`)",
         f"- **Embedding Model:** `{meta.get('embedding_model')}` ({meta.get('embedding_dimensions')}-d)",
+    ]
+    if is_reranked:
+        lines.append(
+            f"- **Reranker Model:** `{meta.get('reranker_model')}` (`candidate_k={meta.get('candidate_k')}`)"
+        )
+    lines.extend([
         "",
         f"## Overall Metrics (n={overall.get('query_count', 0)})",
         "",
         "| Cutoff | Chunk HR | Chunk Recall | Chunk Prec | Chunk MRR | Chunk nDCG | Doc HR | Doc Recall | Doc MRR |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
-    ]
+    ])
     chunk_m = overall.get("chunk", {})
     doc_m = overall.get("document", {})
     for k_str in sorted(chunk_m.keys(), key=lambda x: int(x) if str(x).isdigit() else 999):
@@ -1102,6 +1204,51 @@ def render_markdown_summary(report: EvalReport) -> str:
             f"quality_sanity_violations={sec.get('quality_sanity_violations')}",
         ]
     )
+
+    latency = summary.get("latency_summary")
+    if isinstance(latency, Mapping):
+        lines.extend(
+            [
+                "",
+                f"## Latency Summary (rounds={latency.get('rounds')}, limit={latency.get('limit')})",
+                "",
+                "| Stage | Min (ms) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for metric_key in ("embed_ms", "db_ms", "rerank_ms", "total_ms"):
+            bucket = latency.get(metric_key)
+            if isinstance(bucket, Mapping):
+                lines.append(
+                    f"| `{metric_key}` | {_fmt_num(bucket.get('min_ms'), 3)} | "
+                    f"{_fmt_num(bucket.get('mean_ms'), 3)} | {_fmt_num(bucket.get('p50_ms'), 3)} | "
+                    f"{_fmt_num(bucket.get('p95_ms'), 3)} | {_fmt_num(bucket.get('max_ms'), 3)} |"
+                )
+
+    comparison = summary.get("baseline_comparison")
+    if isinstance(comparison, Mapping):
+        inv = comparison.get("at_20_invariant", {})
+        lines.extend(
+            [
+                "",
+                f"## Baseline Comparison (vs `{comparison.get('baseline_experiment_id')}`)",
+                "",
+                f"- **@20 Invariant Preserved:** `{inv.get('preserved')}` "
+                f"(HR@20: {inv.get('baseline_hr_20')} -> {inv.get('current_hr_20')}, "
+                f"Recall@20: {inv.get('baseline_recall_20')} -> {inv.get('current_recall_20')})",
+                "",
+                "| Cutoff | dHR (Chunk) | dRecall (Chunk) | dPrec (Chunk) | dMRR (Chunk) | dnDCG (Chunk) |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
+        )
+        c_deltas = comparison.get("chunk_deltas", {})
+        for k_str in sorted(c_deltas.keys(), key=lambda x: int(x) if str(x).isdigit() else 999):
+            cd = c_deltas[k_str]
+            lines.append(
+                f"| @{k_str} | {cd.get('hit_rate', 0.0):+.4f} | {cd.get('recall', 0.0):+.4f} | "
+                f"{cd.get('precision', 0.0):+.4f} | {cd.get('mrr', 0.0):+.4f} | {cd.get('ndcg', 0.0):+.4f} |"
+            )
+
     return "\n".join(lines) + "\n"
 
 
@@ -1289,6 +1436,7 @@ def regenerate_reports_from_artifacts(
         if isinstance(raw_lat, Mapping):
             embed_ls = _reconstruct_latency_summary(raw_lat.get("embed_ms"))
             db_ls = _reconstruct_latency_summary(raw_lat.get("db_ms"))
+            rerank_ls = _reconstruct_latency_summary(raw_lat.get("rerank_ms"))
             tot_ls = _reconstruct_latency_summary(raw_lat.get("total_ms"))
             if embed_ls and db_ls and tot_ls:
                 lat_obj = QualityLatencyResult(
@@ -1298,6 +1446,7 @@ def regenerate_reports_from_artifacts(
                     rounds=int(raw_lat.get("rounds", 0)),
                     limit=int(raw_lat.get("limit", 5)),
                     warmup_ms=raw_lat.get("warmup_ms"),
+                    rerank_ms=rerank_ls,
                 )
 
         overall_raw = summary_data.get("overall_metrics", {})
@@ -1404,10 +1553,12 @@ def regenerate_reports_from_artifacts(
         for p in mode_b_raw
     )
 
+    raw_comparison = summary_data.get("baseline_comparison")
     rebuilt = EvalReport(
         run_metadata=meta,
         quality_result=quality_res,
         security_result=sec_res,
         mode_b_results=mode_b_objs,
+        baseline_comparison=dict(raw_comparison) if isinstance(raw_comparison, Mapping) else None,
     )
     return write_evaluation_artifacts(rebuilt, output_dir or src_dir)

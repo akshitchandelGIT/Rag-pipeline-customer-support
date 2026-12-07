@@ -1,3 +1,8 @@
 # Design Documents
 
 Place detailed design docs here when a subsystem is introduced. Link each document from `docs/README.md` and update `ARCHITECTURE.md` and `DECISIONS.md` when relevant.
+
+## Subsystem Design Index
+- [05-real-embedding-inference.md](05-real-embedding-inference.md) — Milestone M5 CPU `all-MiniLM-L6-v2` inference lifecycle, token guard, and corpus benchmark.
+- [06-database-pgvector-storage.md](06-database-pgvector-storage.md) — Milestone M6 PostgreSQL 16 + `pgvector` storage, pooling, RLS isolation, and retrieval API.
+- [08-reranking-service.md](08-reranking-service.md) — Milestone M8 independent FastAPI cross-encoder microservice, HTTP client, Docker packaging, and fail-closed security contracts.

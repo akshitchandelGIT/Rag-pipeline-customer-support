@@ -1,7 +1,7 @@
 # Project Status
 
 ## Current milestone
-Milestone M7 — Retrieval Evaluation Framework (Completed & Approved across Stages 1–7; `278/278` repository tests passing on `feature/m7-retrieval-evaluation`).
+Milestone M8 — Independent Cross-Encoder Reranking Service & Evaluation (Stages 1–6 Complete on `feature/m8-reranking-service`; `314` root repository tests + `16` isolated service tests passing; awaiting final user sign-off).
 
 ## Completed
 - Local repository initialized and remote configured.
@@ -121,20 +121,30 @@ Milestone M7 — Retrieval Evaluation Framework (Completed & Approved across Sta
   - **Stage 5 (First Real Baseline Run):** Executed all `28` quality cases against `localhost:5434/rag_storage_db` with real CPU `all-MiniLM-L6-v2` embeddings: Chunk `HR@1=0.6071`, `HR@5=0.8571`, `Recall@5=0.7679`, `Recall@10=0.9464`, `MRR@5=0.6976`, `nDCG@5=0.6836`; Doc `HR@1=1.0000`, `MRR@5=1.0000`; `0` runtime sanity violations.
   - **Stage 6 (Security Evaluation):** Implemented read-only Mode A `evaluate_security()` (`15/15` live cases passed, `0` leaks, `0` validation bypasses) and isolated Mode B pytest probes (`SQL prefilter before LIMIT`, non-superuser `app_user` fail-closed RLS, content-injection data-vs-control isolation with verified `finally` cleanup) (`3` offline + `4` live tests).
   - **Stage 7 (Reporting, CLI & Closeout):** Implemented `reporter.py` (JSON summary, retrieval details retaining all top-20 chunks, CSV, security JSON, escaped HTML5, Markdown) and `cli.py`, kept ad-hoc `eval/reports/*` gitignored while tracking verified `eval/reports/m7_baseline/` artifacts, verified `278/278` total repository tests passing (`47` M7 tests), and recorded baseline findings in `docs/experiments/07-baseline-retrieval-evaluation.md`.
+- **Milestone M8 (Cross-Encoder Reranking Service & Evaluation, Stages 1–6 Complete on `feature/m8-reranking-service`):**
+  - **Stage 1 (Spec & Pre-Work Hardening):** Authored `docs/specs/SPEC-08-reranking-service.md` and approved M8 implementation plan; isolated ML service dependencies from root `requirements.txt`.
+  - **Stage 2 (FastAPI Service Core & Tier 1 Tests):** Implemented independent FastAPI microservice under `services/reranking-service/` (`app/main.py`, `app/config.py`, `app/auth.py`, `app/schemas.py`, `app/errors.py`, `app/model.py`) with constant-time Bearer / `X-Internal-Service-Token` auth and mocked Tier 1 tests.
+  - **Stage 3 (RAG HTTP Client & `RerankingRetriever`):** Implemented `src/rag/reranking/` (`RerankerConfig`, `HttpRerankerClient`, `RerankingRetriever`, `exceptions.py`) with `httpx` pooling, separate connect/read timeouts, bounded transient retries, fail-closed index/bijection checks, and local `KBArticleResult` reconstruction (`KBArticleResult.similarity_score` preserved as `RerankedResult.retrieval_score`, separate from raw logit `rerank_score`).
+  - **Stage 4 (Real Cross-Encoder Integration & Docker Packaging):** Integrated `cross-encoder/ms-marco-MiniLM-L-6-v2` on CPU with 512-token query-preserving truncation, bounded inference concurrency (`BoundedSemaphore(2)` default via `RERANKER_MAX_CONCURRENT_REQUESTS=2`), finite-score validation, `Dockerfile`, and `docker-compose.yml` (`services/reranking-service/` tests: `16 passed`).
+  - **Stage 5 (Comparative Evaluation, Inspection UI & Investigation):** Ran live M7 vs M8 evaluation (`candidate_k=20`) across `Top-3`, `Top-5`, `Top-7`, and `Top-10`, built `src/rag/evaluation/inspection.py` + `eval/reports/m8_reranked/reranking_inspection.html` (`9 Improved`, `12 Unchanged`, `2 Regressed`, `5 Needs Manual Review`), and investigated all 7 attention queries (`EVAL-ORGA-005`, `EVAL-ORGA-014`, `EVAL-ORGB-004`, `EVAL-ORGB-010`, `EVAL-ORGB-011`, `EVAL-ORGB-012`, `EVAL-ORGB-013`).
+  - **Stage 6 (Documentation, Final Verification & Closeout):** Authored `docs/design/08-reranking-service.md`, updated `docs/experiments/08-reranking-evaluation.md`, updated `README.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `docs/design/README.md`, `docs/experiments/README.md`, `docs/STATUS.md`, and `docs/CHANGELOG.md`, and ran full test, Docker Compose, CLI `--validate-only`, and Markdown link checks.
 
 ## Not yet done
-- Optional PR review / merge of `feature/m7-retrieval-evaluation` into `main` (when authorized).
-- Milestone M8+: Hybrid retrieval, second-stage reranking, HNSW/ANN indexing (`M6-FU-02`), LLM answer-generation evaluation, and backend/LangGraph integration.
+- User sign-off on Milestone M8 Stage 6 closeout and optional PR review / merge of `feature/m8-reranking-service` into `main` (when authorized).
+- Milestone M9+: Stage-1 retrieval recall improvements (hybrid BM25 + dense RRF fusion, metadata/heading enrichment, and `Top-7` / `candidate_k` default promotion after M9), HNSW/ANN indexing (`M6-FU-02`), LLM answer-generation evaluation, and backend/MCP/LangGraph integration.
 
 ## Deferred Items & Follow-Up Register
-Tracked in `docs/design/06-database-pgvector-storage.md` §12 and `docs/experiments/07-baseline-retrieval-evaluation.md`:
+Tracked in `docs/design/06-database-pgvector-storage.md` §12, `docs/experiments/07-baseline-retrieval-evaluation.md`, `docs/design/08-reranking-service.md`, and `docs/experiments/08-reranking-evaluation.md`:
 - **M6-FU-01 (Resolved in Compose Config):** Hardened `docker/docker-compose.rag-db.yml` to `127.0.0.1:5434:5432`.
-- **M6-FU-02 (Deferred by Design):** HNSW / ANN vector index (exact cosine scan used for M6–M7).
+- **M6-FU-02 (Deferred by Design):** HNSW / ANN vector index (exact cosine scan used for M6–M8).
 - **M6-FU-03 (Resolved):** Explicit `bool` exclusion implemented and tested across `PgVectorStore._validate_chunk_common`, `StorageConfig`, and `KBArticleResult`.
 - **M6-FU-04 (Resolved in M7):** Milestone M7 retrieval & security evaluation harness (`SPEC-07`, `src/rag/evaluation/`, `eval/reports/m7_baseline/`, `tests/test_m7_evaluation.py` `47/47`, `docs/experiments/07-baseline-retrieval-evaluation.md`).
+- **M8-FU-01 (Open for M9):** Stage-1 `candidate_k=20` recall boundary — chunks ranked outside Stage-1 top 20 (e.g., `EVAL-ORGB-011` missing sub-chunk at DB rank `#21`, `cos=0.2758`) cannot be recovered by Stage-2 reranking alone; address in M9 via hybrid BM25+dense fusion or expanded `candidate_k`.
+- **M8-FU-02 (Open for M9):** Evidence-based `Top-7` default decision — M8 empirical evaluation recommends `Top-7` (`43/45` relevant chunks, `HR@7=0.9643`) over `Top-5` (`41/45`), while keeping production defaults unchanged until M9 integration/approval.
+- **M8-FU-03 (Open for M9+):** Unanswerable query evaluation and confidence calibration — raw MS MARCO logits are uncalibrated across query lengths, and adversarial unanswerable cases / abstention confidence thresholds remain unimplemented and deferred to M9+.
 
 ## Next milestone action
-Scope Milestone M8+ retrieval quality improvements (mitigating boilerplate intro ranking bias via hybrid search / reranking) after publishing `feature/m7-retrieval-evaluation`.
+Commit and push `feature/m8-reranking-service` (branched from `main` at `99c2d15`, where `feature/m7-retrieval-evaluation` is already merged) after formal review, merge M8 into `main`, and then scope Milestone M9 (Stage-1 hybrid lexical+dense retrieval, boilerplate/parent-child chunking, `Top-7` default tuning `M8-FU-02`, and unanswerable/calibration evaluation `M8-FU-03`).
 
 ## Active external dependency
 - Shared Contract Synchronization: Informational note in `docs/PROJECT_CONTEXT.md` §Shared contract can be aligned with `docs/CONTRACTS.md` §5 by contract owner.
