@@ -17,6 +17,11 @@ from urllib.parse import urlparse
 import psycopg
 
 from src.rag.embeddings.models import EmbeddingError
+from src.rag.reranking import (
+    BaseRerankerClient,
+    RerankedResult,
+    RerankerError,
+)
 from src.rag.storage import (
     DEFAULT_POSTGRES_DB,
     DEFAULT_POSTGRES_PORT,
@@ -234,6 +239,8 @@ class RetrievalEvaluator:
         latency_limit: int = 5,
         skip_latency: bool = False,
         model_load_ms: Optional[float] = None,
+        reranker: Optional[BaseRerankerClient] = None,
+        candidate_k: Optional[int] = None,
     ) -> None:
         if not isinstance(pipeline, QueryEmbeddingProtocol):
             raise EvaluationExecutionError(
@@ -242,6 +249,10 @@ class RetrievalEvaluator:
         if not isinstance(store, RetrievalStoreProtocol):
             raise EvaluationExecutionError(
                 "store must implement RetrievalStoreProtocol (query_similar, get_chunk_count)"
+            )
+        if reranker is not None and not isinstance(reranker, BaseRerankerClient):
+            raise EvaluationExecutionError(
+                f"reranker must be BaseRerankerClient or None, got {type(reranker).__name__}"
             )
         if not k_values:
             raise EvaluationExecutionError("k_values must not be empty")
@@ -255,6 +266,20 @@ class RetrievalEvaluator:
         self._latency_rounds = _validate_positive_int(
             latency_rounds, "latency_rounds", minimum=min_rounds
         )
+
+        resolved_candidate_k: Optional[int] = None
+        if candidate_k is not None:
+            resolved_candidate_k = _validate_positive_int(candidate_k, "candidate_k")
+            if reranker is not None and resolved_candidate_k < max(normalized_ks):
+                raise EvaluationExecutionError(
+                    f"candidate_k ({resolved_candidate_k}) must be >= max(k_values) "
+                    f"({max(normalized_ks)}) when reranking is enabled"
+                )
+            if reranker is not None and not self._skip_latency and resolved_candidate_k < self._latency_limit:
+                raise EvaluationExecutionError(
+                    f"candidate_k ({resolved_candidate_k}) must be >= latency_limit "
+                    f"({self._latency_limit})"
+                )
 
         if model_load_ms is not None:
             if (
@@ -278,6 +303,8 @@ class RetrievalEvaluator:
         self._model_load_ms = (
             float(model_load_ms) if model_load_ms is not None else None
         )
+        self._reranker = reranker
+        self._candidate_k = resolved_candidate_k
 
     def _embed_query_checked(self, query: str, case_id: str) -> Tuple[float, ...]:
         """Embed a query through EmbeddingPipeline and validate vector output."""
@@ -338,6 +365,84 @@ class RetrievalEvaluator:
                 f"Store returned non-sequence retrieval results for case '{case_id}'"
             )
         return list(results)
+
+    @staticmethod
+    def _verify_candidate_set_preserved(
+        stage1_results: Sequence[Any],
+        reranked_results: Sequence[RerankedResult],
+        *,
+        case_id: str,
+    ) -> None:
+        """Fail closed if full rerank altered candidate membership or Stage-1 scores."""
+        if len(reranked_results) != len(stage1_results):
+            raise EvaluationExecutionError(
+                f"Candidate-set count mismatch after reranking for case '{case_id}': "
+                f"expected {len(stage1_results)}, got {len(reranked_results)}"
+            )
+
+        def _identity_key(item: Any) -> Tuple[str, int, str]:
+            cid = getattr(item, "chunk_id", None)
+            return (
+                str(getattr(item, "document_id", "")),
+                int(getattr(item, "chunk_index", -1)),
+                "" if cid is None else str(cid),
+            )
+
+        orig_keys = sorted(_identity_key(item) for item in stage1_results)
+        after_keys = sorted(_identity_key(item) for item in reranked_results)
+        if orig_keys != after_keys:
+            raise EvaluationExecutionError(
+                f"Candidate-set membership mismatch after reranking for case '{case_id}': "
+                "reranked items differ from Stage-1 candidates"
+            )
+
+        orig_scores = {
+            _identity_key(item): float(item.similarity_score)
+            for item in stage1_results
+        }
+        for item in reranked_results:
+            key = _identity_key(item)
+            if float(item.retrieval_score) != orig_scores[key]:
+                raise EvaluationExecutionError(
+                    f"Stage-1 similarity_score was modified after reranking for case '{case_id}'"
+                )
+
+    def _rerank_checked(
+        self,
+        query: str,
+        stage1_results: Sequence[Any],
+        *,
+        top_k: Optional[int],
+        case_id: str,
+        check_full_preservation: bool,
+    ) -> Tuple[List[Any], float]:
+        """Run Stage-2 reranker fail-closed and enforce candidate-set invariance."""
+        assert self._reranker is not None
+        try:
+            batch = self._reranker.rerank(query, stage1_results, top_k=top_k)
+        except RerankerError as exc:
+            raise EvaluationExecutionError(
+                f"Reranking failed for case '{case_id}': {exc}"
+            ) from exc
+        except Exception as exc:
+            raise EvaluationExecutionError(
+                f"Unexpected reranking error for case '{case_id}': {exc}"
+            ) from exc
+
+        if stage1_results and not batch.reranked:
+            raise EvaluationExecutionError(
+                f"Evaluation case '{case_id}' received unreranked fallback results "
+                f"(fallback_reason={batch.fallback_reason!r}); strict reranking is required"
+            )
+
+        if check_full_preservation:
+            self._verify_candidate_set_preserved(
+                stage1_results,
+                batch.results,
+                case_id=case_id,
+            )
+
+        return list(batch.results), float(batch.rerank_ms)
 
     def _preflight_dataset_and_store(
         self,
@@ -516,6 +621,11 @@ class RetrievalEvaluator:
             [c.org_id for c in dataset.quality_cases],
         )
         retrieval_limit = max(self._k_values)
+        stage1_limit = (
+            self._candidate_k
+            if (self._reranker is not None and self._candidate_k is not None)
+            else retrieval_limit
+        )
 
         warmup_ms: Optional[float] = None
         if not self._skip_latency and dataset.quality_cases:
@@ -524,13 +634,21 @@ class RetrievalEvaluator:
             warmup_vec = self._embed_query_checked(
                 warmup_case.query, warmup_case.case_id
             )
-            self._query_similar_checked(
+            warmup_stage1 = self._query_similar_checked(
                 warmup_vec,
                 warmup_case.org_id,
                 warmup_case.authorized_tiers,
-                limit=retrieval_limit,
+                limit=stage1_limit if self._reranker is not None else retrieval_limit,
                 case_id=warmup_case.case_id,
             )
+            if self._reranker is not None:
+                self._rerank_checked(
+                    warmup_case.query,
+                    warmup_stage1,
+                    top_k=self._latency_limit,
+                    case_id=warmup_case.case_id,
+                    check_full_preservation=False,
+                )
             warmup_ms = (time.perf_counter() - warmup_t0) * 1000.0
 
         per_case_results: List[QueryEvalResult] = []
@@ -546,9 +664,17 @@ class RetrievalEvaluator:
                 query_vector,
                 case.org_id,
                 case.authorized_tiers,
-                limit=retrieval_limit,
+                limit=stage1_limit,
                 case_id=case.case_id,
             )
+            if self._reranker is not None:
+                results, _ = self._rerank_checked(
+                    case.query,
+                    results,
+                    top_k=None,
+                    case_id=case.case_id,
+                    check_full_preservation=True,
+                )
 
             case_unverified = 0
             authorized_tiers_set = frozenset(case.authorized_tiers)
@@ -588,26 +714,42 @@ class RetrievalEvaluator:
         if not self._skip_latency and dataset.quality_cases:
             embed_samples_ms: List[float] = []
             db_samples_ms: List[float] = []
+            rerank_samples_ms: List[float] = []
             total_samples_ms: List[float] = []
+            lat_query_limit = (
+                stage1_limit if self._reranker is not None else self._latency_limit
+            )
 
             for _ in range(self._latency_rounds):
                 for case in dataset.quality_cases:
                     t0 = time.perf_counter()
                     q_vec = self._embed_query_checked(case.query, case.case_id)
                     t1 = time.perf_counter()
-                    self._query_similar_checked(
+                    stage1_lat = self._query_similar_checked(
                         q_vec,
                         case.org_id,
                         case.authorized_tiers,
-                        limit=self._latency_limit,
+                        limit=lat_query_limit,
                         case_id=case.case_id,
                     )
                     t2 = time.perf_counter()
                     embed_ms = (t1 - t0) * 1000.0
                     db_ms = (t2 - t1) * 1000.0
+                    rerank_ms = 0.0
+                    if self._reranker is not None:
+                        self._rerank_checked(
+                            case.query,
+                            stage1_lat,
+                            top_k=self._latency_limit,
+                            case_id=case.case_id,
+                            check_full_preservation=False,
+                        )
+                        t3 = time.perf_counter()
+                        rerank_ms = (t3 - t2) * 1000.0
+                        rerank_samples_ms.append(rerank_ms)
                     embed_samples_ms.append(embed_ms)
                     db_samples_ms.append(db_ms)
-                    total_samples_ms.append(embed_ms + db_ms)
+                    total_samples_ms.append(embed_ms + db_ms + rerank_ms)
 
             latency_result = QualityLatencyResult(
                 embed_ms=summarize_latencies(embed_samples_ms),
@@ -616,6 +758,11 @@ class RetrievalEvaluator:
                 rounds=self._latency_rounds,
                 limit=self._latency_limit,
                 warmup_ms=warmup_ms,
+                rerank_ms=(
+                    summarize_latencies(rerank_samples_ms)
+                    if self._reranker is not None
+                    else None
+                ),
             )
 
         embed_meta = _extract_embedding_metadata(self._pipeline)
@@ -638,7 +785,14 @@ class RetrievalEvaluator:
             db_target = None
             is_live_store = False
 
-        is_mock_model = "mock" in embed_meta["embedding_model"].lower()
+        reranker_model_name = (
+            getattr(self._reranker, "model_name", None)
+            if self._reranker is not None
+            else None
+        )
+        is_mock_model = "mock" in embed_meta["embedding_model"].lower() or (
+            reranker_model_name is not None and "mock" in str(reranker_model_name).lower()
+        )
         execution_mode = (
             "live_real_evaluation"
             if (is_live_store and not is_mock_model)
@@ -655,7 +809,11 @@ class RetrievalEvaluator:
             "embedding_model": embed_meta["embedding_model"],
             "embedding_dimensions": embed_meta["embedding_dimensions"],
             "max_seq_length": embed_meta["max_seq_length"],
-            "retrieval_mode": "exact_cosine_scan",
+            "retrieval_mode": (
+                "exact_cosine_scan_with_rerank"
+                if self._reranker is not None
+                else "exact_cosine_scan"
+            ),
             "execution_mode": execution_mode,
             "db_target": db_target,
             "k_values": list(self._k_values),
@@ -668,6 +826,10 @@ class RetrievalEvaluator:
                 "platform": platform.platform(),
             },
         }
+        if self._reranker is not None:
+            run_metadata["candidate_k"] = stage1_limit
+            run_metadata["reranker_model"] = str(reranker_model_name or "unknown")
+            run_metadata["reranker_top_k_latency"] = self._latency_limit
 
         return QualityEvaluationResult(
             run_metadata=run_metadata,
@@ -734,6 +896,14 @@ class RetrievalEvaluator:
                     limit=resolved_limit,
                     case_id=sec_case.case_id,
                 )
+                if self._reranker is not None:
+                    results, _ = self._rerank_checked(
+                        sec_case.query,
+                        results,
+                        top_k=None,
+                        case_id=sec_case.case_id,
+                        check_full_preservation=True,
+                    )
 
                 auth_set = frozenset(sec_case.authorized_tiers)
                 forbid_tiers = frozenset(sec_case.forbidden_access_levels)
@@ -902,6 +1072,8 @@ def run_quality_evaluation_from_paths(
     latency_limit: int = 5,
     skip_latency: bool = False,
     model_load_ms: Optional[float] = None,
+    reranker: Optional[BaseRerankerClient] = None,
+    candidate_k: Optional[int] = None,
 ) -> QualityEvaluationResult:
     """Load/validate dataset + manifest from paths and execute quality evaluation."""
     dataset, manifest = load_and_validate_dataset(dataset_path, data_dir=data_dir)
@@ -913,6 +1085,8 @@ def run_quality_evaluation_from_paths(
         latency_limit=latency_limit,
         skip_latency=skip_latency,
         model_load_ms=model_load_ms,
+        reranker=reranker,
+        candidate_k=candidate_k,
     )
     return evaluator.evaluate_quality(dataset, manifest)
 
@@ -924,6 +1098,8 @@ def run_security_evaluation_from_paths(
     pipeline: QueryEmbeddingProtocol,
     store: RetrievalStoreProtocol,
     limit: int = 20,
+    reranker: Optional[BaseRerankerClient] = None,
+    candidate_k: Optional[int] = None,
 ) -> SecurityEvaluationResult:
     """Load/validate dataset + manifest from paths and execute Mode A security suite."""
     dataset, manifest = load_and_validate_dataset(dataset_path, data_dir=data_dir)
@@ -931,5 +1107,7 @@ def run_security_evaluation_from_paths(
         pipeline=pipeline,
         store=store,
         skip_latency=True,
+        reranker=reranker,
+        candidate_k=candidate_k,
     )
     return evaluator.evaluate_security(dataset, manifest, limit=limit)

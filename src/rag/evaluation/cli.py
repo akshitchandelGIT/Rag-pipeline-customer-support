@@ -12,11 +12,17 @@ import json
 from pathlib import Path
 import sys
 import time
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Dict, Optional, Sequence
 
 from src.rag.chunking import chunk_document
 from src.rag.embeddings import EmbeddingPipeline, SentenceTransformerEmbeddingClient
 from src.rag.embeddings.models import EmbeddingError
+from src.rag.reranking import (
+    BaseRerankerClient,
+    HttpRerankerClient,
+    RerankerConfig,
+    RerankerError,
+)
 from src.rag.storage import PgVectorStore, StorageConfig, StorageError
 
 from src.rag.evaluation.dataset import load_and_validate_dataset
@@ -137,7 +143,73 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional deterministic experiment identifier for report metadata.",
     )
+    parser.add_argument(
+        "--latency-limit",
+        type=int,
+        default=5,
+        help="Top-K retrieval limit used during latency benchmarking rounds (default: 5).",
+    )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        default=False,
+        help="Enable Stage-2 cross-encoder reranking over Stage-1 candidate pool.",
+    )
+    parser.add_argument(
+        "--reranker-url",
+        default=None,
+        help="Override independent reranking service base URL (e.g., http://127.0.0.1:8001).",
+    )
+    parser.add_argument(
+        "--candidate-k",
+        type=int,
+        default=None,
+        help="Stage-1 candidate pool size when --rerank is enabled (default: 20).",
+    )
+    parser.add_argument(
+        "--compare-baseline",
+        default=None,
+        help="Path to frozen M7 evaluation_summary.json for delta & @20 invariant comparison.",
+    )
     return parser
+
+
+def _load_baseline_summary(path_str: str) -> Dict[str, Any]:
+    """Load and validate a baseline evaluation_summary.json file fail-closed."""
+    path = Path(path_str)
+    if not path.is_file():
+        raise EvaluationExecutionError(
+            f"--compare-baseline file not found: '{path}'"
+        )
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise EvaluationExecutionError(
+            f"Failed reading --compare-baseline '{path}': {exc}"
+        ) from exc
+    if not isinstance(parsed, dict) or "overall_metrics" not in parsed:
+        raise EvaluationExecutionError(
+            f"Invalid --compare-baseline JSON structure in '{path}': missing 'overall_metrics'"
+        )
+    return parsed
+
+
+def _build_strict_reranker_client(reranker_url: Optional[str]) -> HttpRerankerClient:
+    """Build strict fail-closed HttpRerankerClient from env with optional URL override."""
+    env_cfg = RerankerConfig.from_env()
+    strict_cfg = RerankerConfig(
+        enabled=True,
+        base_url=reranker_url if reranker_url else env_cfg.base_url,
+        api_key=env_cfg.api_key,
+        connect_timeout_seconds=env_cfg.connect_timeout_seconds,
+        read_timeout_seconds=env_cfg.read_timeout_seconds,
+        max_retries=env_cfg.max_retries,
+        retry_backoff_seconds=env_cfg.retry_backoff_seconds,
+        default_candidate_k=env_cfg.default_candidate_k,
+        fallback_on_error=False,
+        skip_single_candidate=env_cfg.skip_single_candidate,
+    )
+    return HttpRerankerClient(strict_cfg)
 
 
 def _ingest_isolated_corpus(
@@ -222,6 +294,7 @@ def run_cli(
     pipeline_factory: Optional[Callable[[bool], Tuple[QueryEmbeddingProtocol, Optional[float]]]] = None,
     store_factory: Optional[Callable[[StorageConfig], RetrievalStoreProtocol]] = None,
     db_verifier: Optional[Callable[[StorageConfig], Tuple[str, int, str]]] = None,
+    reranker_factory: Optional[Callable[[], BaseRerankerClient]] = None,
     stdout: Any = None,
     stderr: Any = None,
 ) -> int:
@@ -270,9 +343,26 @@ def run_cli(
             )
             return 0
 
+        baseline_summary: Optional[Dict[str, Any]] = (
+            _load_baseline_summary(args.compare_baseline)
+            if args.compare_baseline is not None
+            else None
+        )
+
         cfg = config_factory() if config_factory is not None else StorageConfig.from_env()
         verify_fn = db_verifier if db_verifier is not None else verify_isolated_eval_db
         verified_host, verified_port, verified_db = verify_fn(cfg)
+
+        reranker_obj: Optional[BaseRerankerClient] = None
+        resolved_candidate_k: Optional[int] = args.candidate_k
+        if args.rerank:
+            reranker_obj = (
+                reranker_factory()
+                if reranker_factory is not None
+                else _build_strict_reranker_client(args.reranker_url)
+            )
+            if resolved_candidate_k is None:
+                resolved_candidate_k = 20
 
         client_obj: Optional[SentenceTransformerEmbeddingClient] = None
         if pipeline_factory is not None:
@@ -309,9 +399,11 @@ def run_cli(
                 pipeline=pipeline,
                 store=store_obj,
                 latency_rounds=args.latency_rounds,
-                latency_limit=5,
+                latency_limit=int(args.latency_limit),
                 skip_latency=bool(args.skip_latency),
                 model_load_ms=model_load_ms,
+                reranker=reranker_obj,
+                candidate_k=resolved_candidate_k,
             )
 
             quality_res: Optional[QualityEvaluationResult] = None
@@ -320,11 +412,16 @@ def run_cli(
             if args.mode in ("all", "quality"):
                 quality_res = evaluator.evaluate_quality(dataset, manifest)
             if args.mode in ("all", "security"):
-                security_res = evaluator.evaluate_security(dataset, manifest, limit=20)
+                sec_limit = resolved_candidate_k if resolved_candidate_k is not None else 20
+                security_res = evaluator.evaluate_security(dataset, manifest, limit=sec_limit)
         finally:
             close_fn = getattr(store_obj, "close", None)
             if callable(close_fn):
                 close_fn()
+            if reranker_obj is not None:
+                r_close = getattr(reranker_obj, "close", None)
+                if callable(r_close):
+                    r_close()
 
         report: EvalReport = build_eval_report(
             quality_result=quality_res,
@@ -337,6 +434,7 @@ def run_cli(
                 "port": verified_port,
                 "database": verified_db,
             },
+            baseline_summary=baseline_summary,
             extra_metadata=(
                 {
                     "embedding_model": (
@@ -390,7 +488,7 @@ def run_cli(
             return 1
         return 0
 
-    except (DatasetValidationError, EvaluationError, StorageError, EmbeddingError) as exc:
+    except (DatasetValidationError, EvaluationError, StorageError, EmbeddingError, RerankerError) as exc:
         print(f"ERROR: {exc}", file=err_stream)
         return 2
     except Exception as exc:
