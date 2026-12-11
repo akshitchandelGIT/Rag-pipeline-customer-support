@@ -1,7 +1,7 @@
 # Project Status
 
 ## Current milestone
-Milestone M8 — Independent Cross-Encoder Reranking Service & Evaluation (Stages 1–6 Complete on `feature/m8-reranking-service`; `314` root repository tests + `16` isolated service tests passing; awaiting final user sign-off).
+Milestone M9 — Independent PDF Document Ingestion Pipeline & FastAPI Service (Stages 1–5 Complete & Audited on `feature/m9-document-ingestion`; `314` M1–M8 tests + `51` offline M9 tests verified with the live 5-doc / 71-chunk M9 dataset preserved intact + `16` isolated reranking service tests; ready for PR review).
 
 ## Completed
 - Local repository initialized and remote configured.
@@ -129,9 +129,17 @@ Milestone M8 — Independent Cross-Encoder Reranking Service & Evaluation (Stage
   - **Stage 5 (Comparative Evaluation, Inspection UI & Investigation):** Ran live M7 vs M8 evaluation (`candidate_k=20`) across `Top-3`, `Top-5`, `Top-7`, and `Top-10`, built `src/rag/evaluation/inspection.py` + `eval/reports/m8_reranked/reranking_inspection.html` (`9 Improved`, `12 Unchanged`, `2 Regressed`, `5 Needs Manual Review`), and investigated all 7 attention queries (`EVAL-ORGA-005`, `EVAL-ORGA-014`, `EVAL-ORGB-004`, `EVAL-ORGB-010`, `EVAL-ORGB-011`, `EVAL-ORGB-012`, `EVAL-ORGB-013`).
   - **Stage 6 (Documentation, Final Verification & Closeout):** Authored `docs/design/08-reranking-service.md`, updated `docs/experiments/08-reranking-evaluation.md`, updated `README.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `docs/design/README.md`, `docs/experiments/README.md`, `docs/STATUS.md`, and `docs/CHANGELOG.md`, and ran full test, Docker Compose, CLI `--validate-only`, and Markdown link checks.
 
+- **Milestone M9 (Independent PDF Document Ingestion Pipeline & API, Stages 1–5 Complete on `feature/m9-document-ingestion`):**
+  - **Stage 1 (Foundation & Isolated Ingestion DB):** Implemented `src/rag/ingestion/{__init__,exceptions,models}.py`, `docker/docker-compose.ingestion-db.yml`, and `docker/init-ingestion-db.sql` running isolated `rag_ingestion_pgvector_db` on `127.0.0.1:5435` with `ingestion_jobs` constraints, indexes, triggers, and fail-closed `app_user` RLS policies.
+  - **Stage 2 (Staging, Spatial Extraction & Table Normalization):** Added bounded `pypdf` and `pdfplumber` dependencies; implemented `LocalStagingStore` (`file_storage.py`), spatial prose/table extraction (`pdf_extractor.py`), multi-page stitching & merged-cell normalization (`table_normalizer.py`), and verified both synthetic fixtures and 15 real company PDF samples (gitignored under `data/pdf_samples/`).
+  - **Stage 3 (Chunking, Embeddings & Option A M6 Parity):** Implemented `chunk_normalized_table`, M3 prose sanitization + fallback splitting (`pipeline.py`) enforcing M5's 256 WordPiece budget (`0` truncation warnings across all 15 sample PDFs), and added optional caller-supplied `conn: Optional[psycopg.Connection] = None` to `PgVectorStore.replace_document_chunks()` while keeping M6/M7/M8 callers unchanged.
+  - **Stage 4 (Durable Job Queue, Worker & Recovery):** Implemented `IngestionJobRepository` (`jobs.py`) with `pg_advisory_xact_lock`, `Idempotency-Key`, `FOR UPDATE SKIP LOCKED`, heartbeats, stale-lease recovery, exponential-backoff retries, deletion guard, and Option A single-transaction atomic commit alongside `IngestionWorker` (`worker.py`).
+  - **Stage 5 (FastAPI Service, Audit Remediations, Local Ops & Documentation):** Added approved `fastapi`, `uvicorn[standard]`, `pydantic`, `python-multipart` dependencies; implemented `src/rag/api/` (`POST /v1/ingestion/documents`, `GET /v1/ingestion/jobs/{job_id}`, `GET /v1/ingestion/documents/{document_id}`, `DELETE /v1/ingestion/documents/{document_id}`, `/health/live`, `/health/ready`, plus development-only Swagger `/docs` with mandatory token/RBAC checks); added offline RBAC/validation and live port-`5435` E2E tests (`tests/test_m9_ingestion.py`, `62` total tests with isolated cross-tenant org checks); added `scripts/start-ingestion.sh` / `scripts/stop-ingestion.sh`; verified multi-tenant M9 corpus expansion (`5` completed PDFs, `71` active 384-d chunks across Org A, Org B, and all three tiers on port `5435`); authored `docs/design/09-document-ingestion.md` and synchronized tracking docs.
+
 ## Not yet done
-- User sign-off on Milestone M8 Stage 6 closeout and optional PR review / merge of `feature/m8-reranking-service` into `main` (when authorized).
-- Milestone M9+: Stage-1 retrieval recall improvements (hybrid BM25 + dense RRF fusion, metadata/heading enrichment, and `Top-7` / `candidate_k` default promotion after M9), HNSW/ANN indexing (`M6-FU-02`), LLM answer-generation evaluation, and backend/MCP/LangGraph integration.
+- PR creation/review and authorized merge of `feature/m9-document-ingestion` into `main` when approved.
+- Shared backend DB Alembic migration promoting `ingestion_jobs` DDL/RLS from `docker/init-ingestion-db.sql` and configuring a `BYPASSRLS` / `SECURITY DEFINER` worker role (`SPEC-09` §6.1).
+- Milestone M10+: M6 retrieval + M8 reranking evaluation against M9-ingested PDF documents on port `5435`, followed by Stage-1 retrieval recall improvements (`M8-FU-01`/`M8-FU-02`), `M8-FU-03` unanswerable calibration, HNSW/ANN indexing (`M6-FU-02`), and backend/MCP/LangGraph integration.
 
 ## Deferred Items & Follow-Up Register
 Tracked in `docs/design/06-database-pgvector-storage.md` §12, `docs/experiments/07-baseline-retrieval-evaluation.md`, `docs/design/08-reranking-service.md`, and `docs/experiments/08-reranking-evaluation.md`:
@@ -144,7 +152,7 @@ Tracked in `docs/design/06-database-pgvector-storage.md` §12, `docs/experiments
 - **M8-FU-03 (Open for M9+):** Unanswerable query evaluation and confidence calibration — raw MS MARCO logits are uncalibrated across query lengths, and adversarial unanswerable cases / abstention confidence thresholds remain unimplemented and deferred to M9+.
 
 ## Next milestone action
-Commit and push `feature/m8-reranking-service` (branched from `main` at `99c2d15`, where `feature/m7-retrieval-evaluation` is already merged) after formal review, merge M8 into `main`, and then scope Milestone M9 (Stage-1 hybrid lexical+dense retrieval, boilerplate/parent-child chunking, `Top-7` default tuning `M8-FU-02`, and unanswerable/calibration evaluation `M8-FU-03`).
+Open/review PR for Milestone M9 (`feature/m9-document-ingestion`, after authorized commit), then begin Milestone M10 (M6 retrieval + M8 reranking evaluation over the 5-document / 71-chunk M9 corpus on port `5435`).
 
 ## Active external dependency
 - Shared Contract Synchronization: Informational note in `docs/PROJECT_CONTEXT.md` §Shared contract can be aligned with `docs/CONTRACTS.md` §5 by contract owner.

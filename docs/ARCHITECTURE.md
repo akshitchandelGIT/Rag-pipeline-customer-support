@@ -1,7 +1,7 @@
 # Architecture
 
 ## Status
-Reflects the implemented **M1–M8** RAG Knowledge Base, Reranking Service, and Evaluation architecture (`src/rag/`, `services/reranking-service/`, `docker/`, `eval/`), governed by [CONTRACTS.md](./CONTRACTS.md) v3.0 Locked and [DECISIONS.md](./DECISIONS.md) (`D-001` through `D-004`). Backend authentication, MCP endpoints, LangGraph orchestration, and M9+ retrieval enhancements remain external or proposed future stages.
+Reflects the implemented **M1–M9** RAG Knowledge Base, Document Ingestion Pipeline, Reranking Service, and Evaluation architecture (`src/rag/`, `services/reranking-service/`, `docker/`, `eval/`), governed by [CONTRACTS.md](./CONTRACTS.md) v3.0 Locked and [DECISIONS.md](./DECISIONS.md) (`D-001` through `D-004`). Backend authentication, MCP endpoints, LangGraph orchestration, and M10+ retrieval enhancements remain external or proposed future stages.
 
 ## Implemented Pipeline Stages (M1–M8)
 
@@ -24,15 +24,18 @@ Reflects the implemented **M1–M8** RAG Knowledge Base, Reranking Service, and 
 6. **Two-Stage Cross-Encoder Reranking & Microservice (`src/rag/reranking/`, `services/reranking-service/` — M8):**
    - Independently deployable FastAPI microservice (`services/reranking-service/`) running `cross-encoder/ms-marco-MiniLM-L-6-v2` on CPU (`max_length=512`, `truncation="only_second"`, raw logits via `Identity` activation), with fail-closed internal token authentication, bounded concurrency, and zero database drivers or corpus access.
    - RAG-side `httpx` client (`HttpRerankerClient`), offline test double (`MockRerankerClient`), and composable `RerankingRetriever` enforcing strict client-side candidate-index validation (`extra="forbid"`, authoritative `KBArticleResult` reconstruction) while preserving Stage-1 `retrieval_score` separately from `rerank_score`. Reranking strictly reorders the Stage-1 `candidate_k` pool (`20`) and returns `top_k` (`5`).
+7. **Independent PDF Document Ingestion Pipeline & API (`src/rag/ingestion/`, `src/rag/api/` — M9):**
+   - FastAPI ingestion API (`POST /v1/ingestion/documents`, `GET /v1/ingestion/jobs/{job_id}`, `GET /v1/ingestion/documents/{document_id}`, `DELETE /v1/ingestion/documents/{document_id}`, `/health/live`, `/health/ready`) with fail-closed `ApiSettings`, constant-time service auth, and trusted caller RBAC headers (`X-Org-ID`, `X-Caller-Permissions`, `X-Authorized-Tiers`).
+   - UUID-keyed local staging (`LocalStagingStore`), spatial `pypdf`/`pdfplumber` prose & multi-page table normalization (`chunk_normalized_table` enforcing M5's 256-token WordPiece budget), background `IngestionWorker` (`FOR UPDATE SKIP LOCKED`, heartbeats, stale-lease recovery, exponential-backoff retries), and Option A single-transaction atomic commit across `ingestion_jobs` and `PgVectorStore.replace_document_chunks(..., conn=conn)` against isolated `127.0.0.1:5435/rag_ingestion_db`.
 
-## Proposed / Deferred Stages (M9+ & External Tracks)
+## Proposed / Deferred Stages (M10+ & External Tracks)
 
 These stages are planned or belong to external team services and are **not yet implemented** in this repository:
 - **Trusted Caller Auth & Role Resolution (External Backend/MCP/LangGraph):** Lean `HS256` JWT validation and `GET /auth/me` resolution ([CONTRACTS.md](./CONTRACTS.md) §2).
-- **Hybrid Sparse + Dense Retrieval & Fusion (Proposed M9):** PostgreSQL Full-Text Search (`tsvector` + GIN) fused with pgvector cosine via RRF to recover exact lexical misses (such as `EVAL-ORGB-011` ranked `#21` in Stage-1 dense search).
-- **Boilerplate Mitigation & Parent-Child Chunking (Proposed M9):** Mitigating `Purpose`/`Scope` summary dominance and short entity-less H3 leaf chunks identified during M8 evaluation.
-- **No-Answer Abstention Calibration (Proposed M9+):** Unanswerable evaluation split and score calibration for zero-evidence abstention.
-- **ANN / HNSW Vector Indexing (`M6-FU-02`, Deferred):** Vector index tuning when corpus scale outgrows exact cosine scan.
+- **Hybrid Sparse + Dense Retrieval & Fusion (Proposed M10+):** PostgreSQL Full-Text Search (`tsvector` + GIN) fused with pgvector cosine via RRF to recover exact lexical misses (such as `EVAL-ORGB-011` ranked `#21` in Stage-1 dense search) and `Top-7` default tuning (`M8-FU-01`, `M8-FU-02`).
+- **Boilerplate Mitigation & Parent-Child Chunking (Proposed M10+):** Mitigating `Purpose`/`Scope` summary dominance and short entity-less H3 leaf chunks identified during M8 evaluation.
+- **No-Answer Abstention Calibration (Proposed M10+):** Unanswerable evaluation split and score calibration for zero-evidence abstention (`M8-FU-03`).
+- **Production DB Alignment & ANN Indexing (`M6-FU-02`, Deferred):** Promoting `ingestion_jobs` DDL into backend Alembic migrations and HNSW vector index tuning when corpus scale outgrows exact cosine scan.
 - **Answer-Generation Evaluation & Demo UI (`D-001`, Deferred):** End-to-end RAG answer faithfulness checks and demonstration UI.
 
 ## Architecture Decisions

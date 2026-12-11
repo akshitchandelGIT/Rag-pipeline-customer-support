@@ -261,6 +261,7 @@ class PgVectorStore:
         document_id: str,
         org_id: str,
         chunks: Sequence[EmbeddedChunk],
+        conn: Optional[psycopg.Connection] = None,
     ) -> int:
         """Atomically replace all chunks for a document scoped by org_id and document_id.
 
@@ -274,18 +275,31 @@ class PgVectorStore:
             document_id: Target document UUID v4.
             org_id: Target tenant UUID v4.
             chunks: Sequence of EmbeddedChunk instances to insert (or empty to purge).
+            conn: Optional caller-managed open PostgreSQL connection inside an outer
+                transaction (e.g., M9 worker single-transaction finalization). When
+                omitted (None), acquires a pooled connection and commits atomically.
 
         Returns:
             Count of newly inserted chunks.
 
         Raises:
             StorageValidationError: If pre-flight validation fails (zero DB contact).
-            StorageConnectionError: If connection fails.
+            StorageConnectionError: If connection fails or supplied conn is closed.
             StorageQueryError: If transaction fails (triggers full rollback).
         """
         # Stage 1: Pre-Flight In-Memory Validation (0 Database Calls)
         validate_storage_uuid_v4(org_id, field_name="org_id")
         validate_storage_uuid_v4(document_id, field_name="document_id")
+
+        if conn is not None:
+            if not isinstance(conn, psycopg.Connection):
+                raise StorageValidationError(
+                    f"conn must be an instance of psycopg.Connection, got {type(conn).__name__}"
+                )
+            if conn.closed:
+                raise StorageConnectionError(
+                    "Cannot execute replace_document_chunks on a closed connection"
+                )
 
         if not isinstance(chunks, (list, tuple)):
             raise StorageValidationError("chunks must be a sequence of EmbeddedChunk instances")
@@ -341,19 +355,24 @@ class PgVectorStore:
             for c in chunks
         ]
 
-        try:
-            with self.pool.connection() as conn:
-                with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
-                    with conn.cursor() as cur:
-                        # Stage 2: Scoped Deletion
-                        cur.execute(delete_sql, {"org_id": org_id, "document_id": document_id})
+        def _execute_replace(active_conn: psycopg.Connection) -> int:
+            set_tenant_session_context(active_conn, org_id)
+            with active_conn.cursor() as cur:
+                # Stage 2: Scoped Deletion
+                cur.execute(delete_sql, {"org_id": org_id, "document_id": document_id})
 
-                        # Stage 3: Batch Insertion (if non-empty)
-                        if chunks:
-                            cur.executemany(insert_sql, param_list)
-                    # Automatically commits on exiting transaction block
-                    return len(chunks)
+                # Stage 3: Batch Insertion (if non-empty)
+                if chunks:
+                    cur.executemany(insert_sql, param_list)
+            return len(chunks)
+
+        try:
+            if conn is not None:
+                return _execute_replace(conn)
+
+            with self.pool.connection() as pooled_conn:
+                with pooled_conn.transaction():
+                    return _execute_replace(pooled_conn)
         except psycopg.Error as exc:
             # Transaction automatically rolls back on exception
             raise StorageQueryError(

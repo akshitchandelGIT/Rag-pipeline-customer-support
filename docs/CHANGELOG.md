@@ -2,6 +2,18 @@
 
 Meaningful, reviewable changes only. Add date, milestone, summary, tests, and commit reference (if available).
 
+## Milestone M9: Independent PDF Document Ingestion Pipeline & FastAPI API (Stages 1–5)
+- **Date:** 2026-12-09
+- **Summary:**
+  - **Stage 1:** Added `src/rag/ingestion/{__init__,exceptions,models}.py`, `.env.example` M9 `RAG_INGESTION_*` / `RAG_API_*` keys, and isolated Docker Compose + DDL (`docker/docker-compose.ingestion-db.yml`, `docker/init-ingestion-db.sql`) running PostgreSQL 16 + `pgvector` on `127.0.0.1:5435` with `ingestion_jobs` constraints, indexes, and fail-closed `app_user` RLS.
+  - **Stage 2:** Added `pypdf>=5.0.0,<6.0.0` and `pdfplumber>=0.11.0,<0.12.0`; implemented `LocalStagingStore` (`file_storage.py`), spatial prose/table extraction (`pdf_extractor.py`), merged-cell & multi-page table normalization (`table_normalizer.py`), and verified synthetic + 15 real local sample PDFs (`data/pdf_samples/` gitignored and unmodified).
+  - **Stage 3:** Implemented `chunk_normalized_table`, M3 prose sanitization + fallback WordPiece splitting (`pipeline.py`), verified `max_wp <= 221` with zero truncation warnings across all 15 sample PDFs, and extended `PgVectorStore.replace_document_chunks()` with optional `conn` parameter (`src/rag/storage/store.py`) while keeping M6–M8 callers unchanged.
+  - **Stage 4:** Implemented `IngestionJobRepository` (`jobs.py`) and `IngestionWorker` (`worker.py`) supporting advisory-locked job creation, `Idempotency-Key`, `FOR UPDATE SKIP LOCKED`, heartbeats, stale-lease recovery, exponential-backoff retries, deletion guard, and Option A single-transaction atomic commit across `ingestion_jobs` and `knowledge_base_articles`.
+  - **Stage 5 & Audit Remediation:** Added `fastapi>=0.115.0,<0.116.0`, `uvicorn[standard]>=0.32.0,<0.35.0`, `pydantic>=2.9.0,<3.0.0`, and `python-multipart>=0.0.18,<0.1.0`; implemented `src/rag/api/{__init__,config,auth,errors,schemas,routes_ingestion,app}.py` with strict `env`/`log_level` fail-closed validation, conflicting dual-header rejection, Contract §3 `details: null` alignment, development-only Swagger/OpenAPI (`RAG_API_ENV=development`) preserving mandatory auth/RBAC headers, helper startup/shutdown scripts (`scripts/start-ingestion.sh`, `scripts/stop-ingestion.sh`), and all upload/status/delete/health endpoints; authored `docs/design/09-document-ingestion.md` (with shared-DB `BYPASSRLS`/`SECURITY DEFINER` worker guidance) and updated `README.md`, `docs/README.md`, `docs/design/README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, and `SPEC-09` §12 checkboxes.
+- **Verification:**
+  - `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/test_m9_ingestion.py -v`: `62 passed, 1 warning`.
+  - `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/ -q`: `376 passed, 1 warning, 92 subtests passed`.
+
 ## Milestone M8: Independent Reranking Service & RAG Client Integration (Stages 0–6)
 - Date: 2026-12-07
 - Milestone: M8 — Independent Reranking Service & RAG Client Integration (`SPEC-08`, Implementation & Closeout Complete on `feature/m8-reranking-service`)
