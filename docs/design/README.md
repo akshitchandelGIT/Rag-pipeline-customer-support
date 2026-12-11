@@ -6,3 +6,4 @@ Place detailed design docs here when a subsystem is introduced. Link each docume
 - [05-real-embedding-inference.md](05-real-embedding-inference.md) — Milestone M5 CPU `all-MiniLM-L6-v2` inference lifecycle, token guard, and corpus benchmark.
 - [06-database-pgvector-storage.md](06-database-pgvector-storage.md) — Milestone M6 PostgreSQL 16 + `pgvector` storage, pooling, RLS isolation, and retrieval API.
 - [08-reranking-service.md](08-reranking-service.md) — Milestone M8 independent FastAPI cross-encoder microservice, HTTP client, Docker packaging, and fail-closed security contracts.
+- [09-document-ingestion.md](09-document-ingestion.md) — Milestone M9 independent PDF ingestion pipeline, table-aware chunking, Option A ACID worker lifecycle, and FastAPI upload/status/delete API.

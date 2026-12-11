@@ -1,0 +1,38 @@
+# =============================================================================
+# RAG Subsystem — Isolated Ingestion PostgreSQL + pgvector Docker Compose
+#
+# Milestone M9 Stage 1 deliverable grounded in:
+# - docs/plans/09-document-ingestion-plan.md
+# - docs/specs/SPEC-09-document-ingestion.md (§5.1)
+#
+# Dedicated local development container completely isolated from M7 evaluation DB
+# (port 5434), backend DB (port 5433), host PG (port 5432), and shared team DB.
+# =============================================================================
+
+services:
+  rag_ingestion_postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag_ingestion_pgvector_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${RAG_INGESTION_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${RAG_INGESTION_POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}
+    ports:
+      - "127.0.0.1:${RAG_INGESTION_POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - rag_ingestion_pgvector_data:/var/lib/postgresql/data
+      - ./init-ingestion-db.sql:/docker-entrypoint-initdb.d/init-ingestion-db.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${RAG_INGESTION_POSTGRES_USER:-postgres} -d ${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  rag_ingestion_pgvector_data:
+    name: rag_ingestion_pgvector_data

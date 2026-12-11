@@ -23,12 +23,14 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs & local runtime state (PIDs, logs, staging PDFs, ephemeral tokens)
 *.log
+var/
 
 # Dataset - keep raw data out of Git
 data/raw/
 data/processed/
+data/pdf_samples/
 
 # Model cache
 .cache/
