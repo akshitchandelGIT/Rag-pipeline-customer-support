@@ -7,9 +7,13 @@ Milestone M7 deliverable grounded in:
 
 from src.rag.evaluation.dataset import (
     build_corpus_manifest_from_chunks,
+    build_corpus_manifest_from_rows,
+    extract_heading_path_from_content,
     load_and_validate_dataset,
     load_corpus_manifest,
     load_dataset,
+    load_ingestion_corpus_manifest,
+    summarize_corpus_manifest,
     validate_dataset_against_manifest,
     validate_dataset_dict,
 )
@@ -46,6 +50,7 @@ from src.rag.evaluation.models import (
     ExpectedChunkRef,
     LatencySummary,
     ModeBProbeResult,
+    PairedEvaluationResult,
     QualityEvaluationResult,
     QualityLatencyResult,
     QueryEmbeddingProtocol,
@@ -61,6 +66,17 @@ from src.rag.evaluation.models import (
     VALID_DIFFICULTIES,
     VALID_K_VALUES,
     VALID_RELEVANCE_GRADES,
+)
+from src.rag.evaluation.dashboard import (
+    build_dashboard_payload,
+    generate_executive_dashboard,
+    render_executive_dashboard_html,
+)
+from src.rag.evaluation.inspection import (
+    build_inspection_payload,
+    classify_verdict,
+    generate_reranking_inspection_report,
+    render_reranking_inspection_html,
 )
 from src.rag.evaluation.reporter import (
     EVALUATION_SUMMARY_FILENAME,
@@ -81,13 +97,19 @@ from src.rag.evaluation.reporter import (
 )
 from src.rag.evaluation.runner import (
     ALLOWED_EVAL_HOSTS,
+    DEFAULT_TARGET_PROFILE,
     FORBIDDEN_BACKEND_TABLES,
     REQUIRED_EVAL_TABLES,
+    REQUIRED_INGESTION_TABLES,
     RetrievalEvaluator,
+    VALID_TARGET_PROFILES,
+    evaluate_baseline_and_reranked,
     run_quality_evaluation_from_paths,
     run_security_evaluation_from_paths,
     verify_isolated_eval_db,
     verify_isolated_eval_db_config,
+    verify_isolated_ingestion_db,
+    verify_isolated_ingestion_db_config,
 )
 
 __all__ = [
@@ -101,7 +123,10 @@ __all__ = [
     "VALID_K_VALUES",
     "METRIC_NAMES",
     "ALLOWED_EVAL_HOSTS",
+    "DEFAULT_TARGET_PROFILE",
+    "VALID_TARGET_PROFILES",
     "REQUIRED_EVAL_TABLES",
+    "REQUIRED_INGESTION_TABLES",
     "FORBIDDEN_BACKEND_TABLES",
     "EVALUATION_SUMMARY_FILENAME",
     "PER_QUERY_CSV_FILENAME",
@@ -128,10 +153,15 @@ __all__ = [
     "SecurityEvaluationResult",
     "ModeBProbeResult",
     "EvalReport",
+    "PairedEvaluationResult",
     "validate_dataset_dict",
     "load_dataset",
     "build_corpus_manifest_from_chunks",
+    "build_corpus_manifest_from_rows",
+    "extract_heading_path_from_content",
     "load_corpus_manifest",
+    "load_ingestion_corpus_manifest",
+    "summarize_corpus_manifest",
     "validate_dataset_against_manifest",
     "load_and_validate_dataset",
     "deduplicate_preserving_order",
@@ -150,7 +180,10 @@ __all__ = [
     "summarize_latencies",
     "verify_isolated_eval_db_config",
     "verify_isolated_eval_db",
+    "verify_isolated_ingestion_db_config",
+    "verify_isolated_ingestion_db",
     "RetrievalEvaluator",
+    "evaluate_baseline_and_reranked",
     "run_quality_evaluation_from_paths",
     "run_security_evaluation_from_paths",
     "build_eval_report",
@@ -163,4 +196,11 @@ __all__ = [
     "render_markdown_summary",
     "write_evaluation_artifacts",
     "regenerate_reports_from_artifacts",
+    "build_inspection_payload",
+    "classify_verdict",
+    "render_reranking_inspection_html",
+    "generate_reranking_inspection_report",
+    "build_dashboard_payload",
+    "render_executive_dashboard_html",
+    "generate_executive_dashboard",
 ]

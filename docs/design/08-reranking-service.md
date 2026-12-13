@@ -1,5 +1,8 @@
 # Design Document M8: Independent Reranking Service & RAG Client Integration
 
+> [!NOTE]
+> **Consolidated in M10 Stage 6 (`D-005`):** The standalone `services/reranking-service/` HTTP microservice and `HttpRerankerClient` described in this historical M8 design record were retired in M10 Stage 6C after verifying exact parity (`0.000000000000` score delta). Active two-stage cross-encoder reranking now runs in-process via `CrossEncoderRerankerClient` under `src/rag/reranking/`. Historical M8 evaluation artifacts in `eval/reports/m8_reranked/` remain preserved intact.
+
 - **Milestone:** M8 — Independent Reranking Service & RAG Client Integration
 - **Specification:** [SPEC-08-reranking-service.md](../specs/SPEC-08-reranking-service.md)
 - **Plan:** [08-reranking-service-plan.md](../plans/08-reranking-service-plan.md)

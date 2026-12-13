@@ -23,8 +23,6 @@ import unittest
 from unittest import mock
 import uuid
 
-import httpx
-
 from src.rag.embeddings import DeterministicMockEmbeddingClient, EmbeddingPipeline
 from src.rag.evaluation import (
     CorpusChunkMeta,
@@ -47,29 +45,33 @@ from src.rag.evaluation.metrics import (
 )
 from src.rag.reranking import (
     BaseRerankerClient,
+    CrossEncoderRerankerClient,
     DEFAULT_CANDIDATE_K,
-    DEFAULT_CONNECT_TIMEOUT_SECONDS,
     DEFAULT_FALLBACK_ON_ERROR,
-    DEFAULT_HTTP_MODEL_NAME,
-    DEFAULT_MAX_RETRIES,
-    DEFAULT_READ_TIMEOUT_SECONDS,
-    DEFAULT_RERANKER_BASE_URL,
+    DEFAULT_RERANKER_BATCH_SIZE,
+    DEFAULT_RERANKER_DEVICE,
     DEFAULT_RERANKER_ENABLED,
-    DEFAULT_RETRY_BACKOFF_SECONDS,
+    DEFAULT_RERANKER_LOCAL_FILES_ONLY,
+    DEFAULT_RERANKER_MAX_CANDIDATES,
+    DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS,
+    DEFAULT_RERANKER_MAX_CONTENT_CHARS,
+    DEFAULT_RERANKER_MAX_LENGTH,
+    DEFAULT_RERANKER_MAX_QUERY_CHARS,
+    DEFAULT_RERANKER_MODEL_NAME,
+    DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS,
     DEFAULT_SKIP_SINGLE_CANDIDATE,
-    HttpRerankerClient,
     MockRerankerClient,
     QueryEmbedderProtocol,
     RerankBatchResult,
     RerankItemScore,
     RerankedResult,
-    RerankerAuthError,
     RerankerConfig,
     RerankerConfigError,
-    RerankerConnectionError,
     RerankerError,
+    RerankerInferenceError,
     RerankerResponseError,
     RerankerTimeoutError,
+    RerankerUnavailableError,
     RerankerValidationError,
     RerankingRetriever,
     TwoStageRetrievalResult,
@@ -110,10 +112,10 @@ class TestM8Stage1Exceptions(unittest.TestCase):
         subclasses = (
             RerankerConfigError,
             RerankerValidationError,
-            RerankerConnectionError,
             RerankerTimeoutError,
-            RerankerAuthError,
             RerankerResponseError,
+            RerankerUnavailableError,
+            RerankerInferenceError,
         )
         for exc_cls in subclasses:
             with self.subTest(exc_cls=exc_cls.__name__):
@@ -122,96 +124,96 @@ class TestM8Stage1Exceptions(unittest.TestCase):
 
 
 class TestM8Stage1Config(unittest.TestCase):
-    """Verify RerankerConfig validation, defaults, env parsing, and secret masking."""
+    """Verify RerankerConfig validation, defaults, env parsing, and Decision A/B."""
 
     def test_defaults_reflect_approved_decisions_a_and_b(self) -> None:
         cfg = RerankerConfig()
         self.assertTrue(cfg.enabled is DEFAULT_RERANKER_ENABLED is True)
-        self.assertEqual(cfg.base_url, DEFAULT_RERANKER_BASE_URL)
-        self.assertIsNone(cfg.api_key)
-        self.assertEqual(cfg.connect_timeout_seconds, DEFAULT_CONNECT_TIMEOUT_SECONDS)
-        self.assertEqual(cfg.read_timeout_seconds, DEFAULT_READ_TIMEOUT_SECONDS)
-        self.assertEqual(cfg.max_retries, DEFAULT_MAX_RETRIES)
-        self.assertEqual(cfg.retry_backoff_seconds, DEFAULT_RETRY_BACKOFF_SECONDS)
         self.assertEqual(cfg.default_candidate_k, DEFAULT_CANDIDATE_K)
         self.assertFalse(cfg.fallback_on_error)
         self.assertFalse(DEFAULT_FALLBACK_ON_ERROR)
         self.assertFalse(cfg.skip_single_candidate)
         self.assertFalse(DEFAULT_SKIP_SINGLE_CANDIDATE)
-
-    def test_base_url_trailing_slash_normalized(self) -> None:
-        cfg = RerankerConfig(base_url="  https://rerank.internal:8443/  ")
-        self.assertEqual(cfg.base_url, "https://rerank.internal:8443")
-
-    def test_api_key_excluded_from_repr_and_str(self) -> None:
-        secret = "super-secret-internal-token-xyz"
-        cfg = RerankerConfig(api_key=f"  {secret}  ")
-        self.assertEqual(cfg.api_key, secret)
-        self.assertNotIn(secret, repr(cfg))
-        self.assertNotIn(secret, str(cfg))
-        self.assertNotIn("api_key", repr(cfg))
+        self.assertEqual(cfg.model_name, DEFAULT_RERANKER_MODEL_NAME)
+        self.assertEqual(cfg.device, DEFAULT_RERANKER_DEVICE)
+        self.assertEqual(cfg.max_length, DEFAULT_RERANKER_MAX_LENGTH)
+        self.assertEqual(cfg.batch_size, DEFAULT_RERANKER_BATCH_SIZE)
+        self.assertFalse(cfg.local_files_only)
+        self.assertFalse(DEFAULT_RERANKER_LOCAL_FILES_ONLY)
+        self.assertEqual(cfg.max_candidates, DEFAULT_RERANKER_MAX_CANDIDATES)
+        self.assertEqual(cfg.max_query_chars, DEFAULT_RERANKER_MAX_QUERY_CHARS)
+        self.assertEqual(cfg.max_content_chars, DEFAULT_RERANKER_MAX_CONTENT_CHARS)
+        self.assertEqual(
+            cfg.max_concurrent_requests, DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS
+        )
+        self.assertEqual(
+            cfg.queue_timeout_seconds, DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS
+        )
 
     def test_invalid_config_values_rejected(self) -> None:
         invalid_cases = [
             {"enabled": "true"},
-            {"base_url": ""},
-            {"base_url": "ftp://127.0.0.1:8001"},
-            {"base_url": "http://"},
-            {"base_url": "http://127.0.0.1:8001?foo=bar"},
-            {"base_url": "http://127.0.0.1:notaport"},
-            {"api_key": ""},
-            {"api_key": "   "},
-            {"connect_timeout_seconds": 0.0},
-            {"connect_timeout_seconds": -1.0},
-            {"connect_timeout_seconds": float("nan")},
-            {"connect_timeout_seconds": True},
-            {"read_timeout_seconds": float("inf")},
-            {"read_timeout_seconds": False},
-            {"max_retries": -1},
-            {"max_retries": True},
-            {"retry_backoff_seconds": -0.1},
-            {"retry_backoff_seconds": True},
             {"default_candidate_k": 0},
             {"default_candidate_k": True},
             {"fallback_on_error": 1},
             {"skip_single_candidate": "false"},
+            {"model_name": ""},
+            {"device": "tpu"},
+            {"max_length": 7},
+            {"batch_size": 0},
+            {"local_files_only": "true"},
+            {"max_candidates": 0},
+            {"max_query_chars": 0},
+            {"max_content_chars": 0},
+            {"max_concurrent_requests": 0},
+            {"queue_timeout_seconds": 0.0},
+            {"queue_timeout_seconds": float("nan")},
+            {"queue_timeout_seconds": True},
         ]
         for kwargs in invalid_cases:
             with self.subTest(kwargs=kwargs):
                 with self.assertRaises(RerankerConfigError):
                     RerankerConfig(**kwargs)
 
-    def test_from_env_parses_values_and_empty_api_key_as_none(self) -> None:
+    def test_from_env_parses_values(self) -> None:
         env = {
             "RAG_RERANKER_ENABLED": "false",
-            "RAG_RERANKER_BASE_URL": "http://localhost:8011/",
-            "RAG_RERANKER_API_KEY": "   ",
-            "RAG_RERANKER_CONNECT_TIMEOUT_SECONDS": "1.5",
-            "RAG_RERANKER_READ_TIMEOUT_SECONDS": "7.5",
-            "RAG_RERANKER_MAX_RETRIES": "2",
-            "RAG_RERANKER_RETRY_BACKOFF_SECONDS": "0.25",
             "RAG_RERANKER_CANDIDATE_K": "15",
             "RAG_RERANKER_FALLBACK_ON_ERROR": "true",
             "RAG_RERANKER_SKIP_SINGLE_CANDIDATE": "yes",
+            "RAG_RERANKER_MODEL_NAME": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+            "RAG_RERANKER_DEVICE": "cpu",
+            "RAG_RERANKER_MAX_LENGTH": "256",
+            "RAG_RERANKER_BATCH_SIZE": "16",
+            "RAG_RERANKER_LOCAL_FILES_ONLY": "true",
+            "RAG_RERANKER_MAX_CANDIDATES": "30",
+            "RAG_RERANKER_MAX_QUERY_CHARS": "1024",
+            "RAG_RERANKER_MAX_CONTENT_CHARS": "4096",
+            "RAG_RERANKER_MAX_CONCURRENT_REQUESTS": "3",
+            "RAG_RERANKER_QUEUE_TIMEOUT_SECONDS": "2.5",
         }
         with mock.patch.dict(os.environ, env, clear=True):
             cfg = RerankerConfig.from_env()
         self.assertFalse(cfg.enabled)
-        self.assertEqual(cfg.base_url, "http://localhost:8011")
-        self.assertIsNone(cfg.api_key)
-        self.assertEqual(cfg.connect_timeout_seconds, 1.5)
-        self.assertEqual(cfg.read_timeout_seconds, 7.5)
-        self.assertEqual(cfg.max_retries, 2)
-        self.assertEqual(cfg.retry_backoff_seconds, 0.25)
         self.assertEqual(cfg.default_candidate_k, 15)
         self.assertTrue(cfg.fallback_on_error)
         self.assertTrue(cfg.skip_single_candidate)
+        self.assertEqual(cfg.model_name, "cross-encoder/ms-marco-MiniLM-L-6-v2")
+        self.assertEqual(cfg.device, "cpu")
+        self.assertEqual(cfg.max_length, 256)
+        self.assertEqual(cfg.batch_size, 16)
+        self.assertTrue(cfg.local_files_only)
+        self.assertEqual(cfg.max_candidates, 30)
+        self.assertEqual(cfg.max_query_chars, 1024)
+        self.assertEqual(cfg.max_content_chars, 4096)
+        self.assertEqual(cfg.max_concurrent_requests, 3)
+        self.assertEqual(cfg.queue_timeout_seconds, 2.5)
 
     def test_from_env_rejects_invalid_strings(self) -> None:
         bad_envs = [
             {"RAG_RERANKER_ENABLED": "maybe"},
-            {"RAG_RERANKER_MAX_RETRIES": "abc"},
-            {"RAG_RERANKER_CONNECT_TIMEOUT_SECONDS": "fast"},
+            {"RAG_RERANKER_MAX_LENGTH": "abc"},
+            {"RAG_RERANKER_QUEUE_TIMEOUT_SECONDS": "fast"},
         ]
         for env in bad_envs:
             with self.subTest(env=env):
@@ -496,7 +498,7 @@ class TestM8Stage1MockRerankerClient(unittest.TestCase):
 
     def test_empty_candidates_short_circuits_locally(self) -> None:
         client = MockRerankerClient(
-            simulate_error=RerankerConnectionError("should not be raised for empty input")
+            simulate_error=RerankerUnavailableError("should not be raised for empty input")
         )
         batch = client.rerank("any query", [], top_k=5)
         self.assertFalse(batch.reranked)
@@ -542,11 +544,8 @@ class TestM8Stage1MockRerankerClient(unittest.TestCase):
         with self.assertRaises(RerankerTimeoutError):
             strict_client.rerank(secret_query, [c0, c1], top_k=1)
 
-        # Optional fallback mode (fallback_on_error=True): handles transient errors only
-        fb_cfg = RerankerConfig(
-            api_key="SECRET_TOKEN_XYZ_555",
-            fallback_on_error=True,
-        )
+        # Optional fallback mode (fallback_on_error=True): handles transient/runtime errors only
+        fb_cfg = RerankerConfig(fallback_on_error=True)
         fb_client = MockRerankerClient(
             config=fb_cfg,
             simulate_error=RerankerTimeoutError("read timeout"),
@@ -563,11 +562,10 @@ class TestM8Stage1MockRerankerClient(unittest.TestCase):
         joined_logs = "\n".join(cm.output)
         self.assertNotIn(secret_query, joined_logs)
         self.assertNotIn("SENSITIVE_ADMIN_SECRET_CLAUSE_991", joined_logs)
-        self.assertNotIn("SECRET_TOKEN_XYZ_555", joined_logs)
 
-        # Auth and Response integrity errors MUST fail closed even when fallback_on_error=True
+        # Validation and Response integrity errors MUST fail closed even when fallback_on_error=True
         for non_fallback_err in (
-            RerankerAuthError("invalid token"),
+            RerankerValidationError("invalid query length"),
             RerankerResponseError("tampered index"),
         ):
             with self.subTest(err=type(non_fallback_err).__name__):
@@ -577,7 +575,7 @@ class TestM8Stage1MockRerankerClient(unittest.TestCase):
 
 
 # -----------------------------------------------------------------------------
-# Stage 3: HttpRerankerClient & RerankingRetriever Offline Tests
+# Stage 3: CrossEncoderRerankerClient & RerankingRetriever Offline Tests
 # -----------------------------------------------------------------------------
 
 
@@ -606,47 +604,67 @@ class _FakeVectorStore:
         return self._results[:limit]
 
 
-class TestM8Stage3HttpRerankerClient(unittest.TestCase):
-    """Verify HttpRerankerClient using httpx.MockTransport (no live server)."""
+class _DummyCrossEncoder:
+    def __init__(self, logits_fn) -> None:
+        self.model = self
+        self._target_device = "cpu"
+        self.inference_calls = 0
+        self._logits_fn = logits_fn
 
-    def test_init_validation_and_context_manager(self) -> None:
-        with self.assertRaises(RerankerConfigError):
-            HttpRerankerClient(config="bad")  # type: ignore[arg-type]
-        with self.assertRaises(RerankerConfigError):
-            HttpRerankerClient(
-                client=httpx.Client(),
-                transport=httpx.MockTransport(lambda r: httpx.Response(200)),
-            )
-        with self.assertRaises(RerankerConfigError):
-            HttpRerankerClient(client="bad")  # type: ignore[arg-type]
-        with self.assertRaises(RerankerConfigError):
-            HttpRerankerClient(transport="bad")  # type: ignore[arg-type]
-        with self.assertRaises(RerankerConfigError):
-            HttpRerankerClient(model_name="   ")
+    def eval(self) -> None:
+        return None
 
-        transport = httpx.MockTransport(
-            lambda req: httpx.Response(200, json={"status": "ready"})
-        )
-        with HttpRerankerClient(transport=transport) as client:
-            self.assertIsInstance(client, BaseRerankerClient)
-            self.assertEqual(client.model_name, DEFAULT_HTTP_MODEL_NAME)
-            self.assertTrue(client.health_check())
-
-    def test_health_check_handles_unready_and_transport_errors(self) -> None:
-        for handler in (
-            lambda r: httpx.Response(503, json={"error": {"code": "SERVICE_UNAVAILABLE"}}),
-            lambda r: httpx.Response(200, content=b"not-json"),
-            lambda r: (_ for _ in ()).throw(httpx.ConnectError("refused")),
-        ):
-            with HttpRerankerClient(
-                transport=httpx.MockTransport(handler)
-            ) as client:
-                self.assertFalse(client.health_check())
-
-    def test_minimal_wire_payload_auth_header_and_authoritative_reconstruction(
+    def tokenizer(
         self,
-    ) -> None:
-        captured: dict[str, object] = {}
+        text_a,
+        text_b=None,
+        *,
+        add_special_tokens: bool = True,
+        truncation=False,
+        padding=False,
+        max_length=None,
+        return_tensors=None,
+    ):
+        del add_special_tokens, truncation, padding, max_length, return_tensors
+        if text_b is None:
+            if isinstance(text_a, str):
+                return {"input_ids": text_a.split()}
+            return {"input_ids": [str(item).split() for item in text_a]}
+        return {"pairs": list(zip(text_a, text_b))}
+
+    def __call__(self, **encoded):
+        self.inference_calls += 1
+        raw = self._logits_fn(encoded["pairs"])
+
+        class _Out:
+            def __init__(self, logits):
+                self.logits = logits
+
+        return _Out(raw)
+
+
+class TestM8Stage3InternalCrossEncoderClient(unittest.TestCase):
+    """Verify internal CrossEncoderRerankerClient lifecycle, validation, reconstruction & fallback."""
+
+    def test_init_validation_and_health_check(self) -> None:
+        with self.assertRaises(RerankerConfigError):
+            CrossEncoderRerankerClient(config="bad")  # type: ignore[arg-type]
+        with self.assertRaises(RerankerConfigError):
+            CrossEncoderRerankerClient(local_files_only="yes")  # type: ignore[arg-type]
+
+        unloaded = CrossEncoderRerankerClient()
+        self.assertIsInstance(unloaded, BaseRerankerClient)
+        self.assertEqual(unloaded.model_name, DEFAULT_RERANKER_MODEL_NAME)
+        self.assertFalse(unloaded.health_check())
+
+        loaded = CrossEncoderRerankerClient(
+            cross_encoder=_DummyCrossEncoder(lambda pairs: [[1.0] for _ in pairs])
+        )
+        self.assertTrue(loaded.health_check())
+        loaded.unload_model()
+        self.assertFalse(loaded.health_check())
+
+    def test_authoritative_reconstruction_and_score_separation(self) -> None:
         c0 = _make_kb_result(
             chunk_index=0,
             title="Policy Intro",
@@ -662,62 +680,11 @@ class TestM8Stage3HttpRerankerClient(unittest.TestCase):
             similarity_score=0.68,
         )
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            captured["method"] = request.method
-            captured["path"] = request.url.path
-            captured["auth"] = request.headers.get("authorization")
-            captured["request_id"] = request.headers.get("x-request-id")
-            captured["body"] = json.loads(request.content.decode("utf-8"))
-            return httpx.Response(
-                200,
-                json={
-                    "request_id": captured["request_id"],
-                    "model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-                    "candidate_count": 2,
-                    "returned_count": 2,
-                    "inference_ms": 11.5,
-                    "results": [
-                        {"candidate_index": 1, "rerank_score": 6.25, "rerank_rank": 1},
-                        {"candidate_index": 0, "rerank_score": -3.5, "rerank_rank": 2},
-                    ],
-                },
-            )
-
-        cfg = RerankerConfig(
-            base_url="http://127.0.0.1:8001",
-            api_key="SECRET_TOKEN_1234",
-            retry_backoff_seconds=0.0,
+        ce = _DummyCrossEncoder(
+            lambda pairs: [[6.25] if "21 days" in c else [-3.5] for _q, c in pairs]
         )
-        with HttpRerankerClient(
-            config=cfg, transport=httpx.MockTransport(handler)
-        ) as client:
-            batch = client.rerank("annual refund window", [c0, c1], top_k=None)
-
-        self.assertEqual(captured["method"], "POST")
-        self.assertEqual(captured["path"], "/v1/rerank")
-        self.assertEqual(captured["auth"], "Bearer SECRET_TOKEN_1234")
-        self.assertTrue(bool(captured["request_id"]))
-
-        sent_body = captured["body"]
-        assert isinstance(sent_body, dict)
-        self.assertEqual(set(sent_body.keys()), {"query", "top_k", "candidates"})
-        self.assertEqual(sent_body["query"], "annual refund window")
-        self.assertIsNone(sent_body["top_k"])
-        for idx, sent_cand in enumerate(sent_body["candidates"]):
-            self.assertEqual(set(sent_cand.keys()), {"candidate_index", "content"})
-            self.assertEqual(sent_cand["candidate_index"], idx)
-            for forbidden in (
-                "document_id",
-                "chunk_index",
-                "chunk_id",
-                "title",
-                "access_level",
-                "retrieval_score",
-                "similarity_score",
-                "org_id",
-                "metadata",
-            ):
-                self.assertNotIn(forbidden, sent_cand)
+        client = CrossEncoderRerankerClient(cross_encoder=ce)
+        batch = client.rerank("annual refund window", [c0, c1], top_k=None)
 
         self.assertTrue(batch.reranked)
         self.assertEqual(len(batch.results), 2)
@@ -737,228 +704,30 @@ class TestM8Stage3HttpRerankerClient(unittest.TestCase):
         self.assertEqual(batch.results[1].original_rank, 1)
         self.assertEqual(batch.results[1].rerank_rank, 2)
 
-    def test_empty_and_decision_b_single_candidate_http_call_count(self) -> None:
-        calls = 0
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            nonlocal calls
-            calls += 1
-            return httpx.Response(
-                200,
-                json={
-                    "request_id": "req-1",
-                    "model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-                    "candidate_count": 1,
-                    "returned_count": 1,
-                    "inference_ms": 2.0,
-                    "results": [
-                        {"candidate_index": 0, "rerank_score": 1.2, "rerank_rank": 1}
-                    ],
-                },
-            )
-
+    def test_empty_and_decision_b_single_candidate_inference_count(self) -> None:
+        ce = _DummyCrossEncoder(lambda pairs: [[1.2] for _ in pairs])
         cand = _make_kb_result(chunk_index=0, similarity_score=0.72)
 
-        # Empty list -> 0 HTTP calls
-        with HttpRerankerClient(transport=httpx.MockTransport(handler)) as client:
-            empty_batch = client.rerank("query", [], top_k=5)
-        self.assertEqual(calls, 0)
+        client = CrossEncoderRerankerClient(cross_encoder=ce)
+        empty_batch = client.rerank("query", [], top_k=5)
+        self.assertEqual(ce.inference_calls, 0)
         self.assertFalse(empty_batch.reranked)
         self.assertEqual(empty_batch.results, ())
 
-        # Single candidate with Decision B default (skip_single_candidate=False) -> 1 HTTP call
-        with HttpRerankerClient(transport=httpx.MockTransport(handler)) as client:
-            single_batch = client.rerank("query", [cand], top_k=5)
-        self.assertEqual(calls, 1)
+        single_batch = client.rerank("query", [cand], top_k=5)
+        self.assertEqual(ce.inference_calls, 1)
         self.assertTrue(single_batch.reranked)
         self.assertEqual(single_batch.results[0].rerank_score, 1.2)
 
-        # Single candidate with skip_single_candidate=True -> 0 HTTP calls
-        skip_cfg = RerankerConfig(skip_single_candidate=True)
-        with HttpRerankerClient(
-            config=skip_cfg, transport=httpx.MockTransport(handler)
-        ) as client:
-            skipped = client.rerank("query", [cand], top_k=5)
-        self.assertEqual(calls, 1)
+        skip_client = CrossEncoderRerankerClient(
+            RerankerConfig(skip_single_candidate=True), cross_encoder=ce
+        )
+        skipped = skip_client.rerank("query", [cand], top_k=5)
+        self.assertEqual(ce.inference_calls, 1)
         self.assertFalse(skipped.reranked)
         self.assertIsNone(skipped.results[0].rerank_score)
 
-    def test_retries_on_transient_errors_and_no_retry_on_401_422_500(self) -> None:
-        c0 = _make_kb_result(chunk_index=0)
-        c1 = _make_kb_result(chunk_index=1)
-
-        # 503 then 200 succeeds on retry
-        attempts = 0
-
-        def transient_then_ok(request: httpx.Request) -> httpx.Response:
-            nonlocal attempts
-            attempts += 1
-            if attempts == 1:
-                return httpx.Response(
-                    503, json={"error": {"code": "SERVICE_UNAVAILABLE", "message": "busy"}}
-                )
-            return httpx.Response(
-                200,
-                json={
-                    "request_id": "req-retry",
-                    "model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-                    "candidate_count": 2,
-                    "returned_count": 2,
-                    "inference_ms": 5.0,
-                    "results": [
-                        {"candidate_index": 0, "rerank_score": 2.0, "rerank_rank": 1},
-                        {"candidate_index": 1, "rerank_score": 1.0, "rerank_rank": 2},
-                    ],
-                },
-            )
-
-        cfg = RerankerConfig(max_retries=1, retry_backoff_seconds=0.0)
-        with HttpRerankerClient(
-            config=cfg, transport=httpx.MockTransport(transient_then_ok)
-        ) as client:
-            batch = client.rerank("query", [c0, c1])
-        self.assertEqual(attempts, 2)
-        self.assertTrue(batch.reranked)
-
-        # Timeout exhausts retries (1 + 1 = 2 attempts) -> RerankerTimeoutError
-        timeout_attempts = 0
-
-        def always_timeout(request: httpx.Request) -> httpx.Response:
-            nonlocal timeout_attempts
-            timeout_attempts += 1
-            raise httpx.ReadTimeout("timed out")
-
-        with HttpRerankerClient(
-            config=cfg, transport=httpx.MockTransport(always_timeout)
-        ) as client:
-            with self.assertRaises(RerankerTimeoutError):
-                client.rerank("query", [c0, c1])
-        self.assertEqual(timeout_attempts, 2)
-
-        # ConnectError exhausts retries -> RerankerConnectionError
-        conn_attempts = 0
-
-        def always_conn_err(request: httpx.Request) -> httpx.Response:
-            nonlocal conn_attempts
-            conn_attempts += 1
-            raise httpx.ConnectError("refused")
-
-        with HttpRerankerClient(
-            config=cfg, transport=httpx.MockTransport(always_conn_err)
-        ) as client:
-            with self.assertRaises(RerankerConnectionError):
-                client.rerank("query", [c0, c1])
-        self.assertEqual(conn_attempts, 2)
-
-        # 401, 422, 500 must NOT retry
-        for status_code, expected_exc in (
-            (401, RerankerAuthError),
-            (422, RerankerResponseError),
-            (500, RerankerConnectionError),
-        ):
-            with self.subTest(status_code=status_code):
-                non_retry_attempts = 0
-
-                def fail_once(request: httpx.Request, sc: int = status_code) -> httpx.Response:
-                    nonlocal non_retry_attempts
-                    non_retry_attempts += 1
-                    return httpx.Response(
-                        sc, json={"error": {"code": "ERR", "message": "failed"}}
-                    )
-
-                with HttpRerankerClient(
-                    config=RerankerConfig(
-                        api_key="SECRET_NO_LEAK",
-                        max_retries=2,
-                        retry_backoff_seconds=0.0,
-                    ),
-                    transport=httpx.MockTransport(fail_once),
-                ) as client:
-                    with self.assertRaises(expected_exc) as ctx:
-                        client.rerank("query", [c0, c1])
-                    self.assertNotIn("SECRET_NO_LEAK", str(ctx.exception))
-                self.assertEqual(non_retry_attempts, 1)
-
-    def test_rejects_malformed_and_tampered_responses_even_with_fallback(self) -> None:
-        c0 = _make_kb_result(chunk_index=0)
-        c1 = _make_kb_result(chunk_index=1)
-        fb_cfg = RerankerConfig(
-            api_key="SECRET_TOKEN_SAFE_881",
-            fallback_on_error=True,
-            retry_backoff_seconds=0.0,
-        )
-
-        tampered_responses = [
-            httpx.Response(200, content=b"{invalid json"),
-            httpx.Response(200, json=["not-an-object"]),
-            httpx.Response(200, json={"candidate_count": True, "returned_count": 2, "results": []}),
-            httpx.Response(
-                200,
-                json={
-                    "candidate_count": 2,
-                    "returned_count": 2,
-                    "results": [{"candidate_index": 0, "rerank_score": 1.0}],  # missing rerank_rank
-                },
-            ),
-            # Unknown / out-of-range index
-            httpx.Response(
-                200,
-                json={
-                    "candidate_count": 2,
-                    "returned_count": 2,
-                    "results": [
-                        {"candidate_index": 0, "rerank_score": 2.0, "rerank_rank": 1},
-                        {"candidate_index": 9, "rerank_score": 1.0, "rerank_rank": 2},
-                    ],
-                },
-            ),
-            # Duplicate index
-            httpx.Response(
-                200,
-                json={
-                    "candidate_count": 2,
-                    "returned_count": 2,
-                    "results": [
-                        {"candidate_index": 0, "rerank_score": 2.0, "rerank_rank": 1},
-                        {"candidate_index": 0, "rerank_score": 1.0, "rerank_rank": 2},
-                    ],
-                },
-            ),
-            # Bool index
-            httpx.Response(
-                200,
-                json={
-                    "candidate_count": 2,
-                    "returned_count": 2,
-                    "results": [
-                        {"candidate_index": True, "rerank_score": 2.0, "rerank_rank": 1},
-                        {"candidate_index": 1, "rerank_score": 1.0, "rerank_rank": 2},
-                    ],
-                },
-            ),
-            # Dropped candidate when top_k=None
-            httpx.Response(
-                200,
-                json={
-                    "candidate_count": 2,
-                    "returned_count": 1,
-                    "results": [
-                        {"candidate_index": 0, "rerank_score": 2.0, "rerank_rank": 1},
-                    ],
-                },
-            ),
-        ]
-
-        for idx, resp in enumerate(tampered_responses):
-            with self.subTest(case_idx=idx):
-                with HttpRerankerClient(
-                    config=fb_cfg,
-                    transport=httpx.MockTransport(lambda req, r=resp: r),
-                ) as client:
-                    with self.assertRaises(RerankerResponseError):
-                        client.rerank("query", [c0, c1], top_k=None)
-
-    def test_http_fallback_on_transient_timeout_and_privacy_logging(self) -> None:
+    def test_bounds_and_non_finite_failure_respect_fallback_and_privacy(self) -> None:
         c0 = _make_kb_result(
             chunk_index=0,
             content="PRIVATE_ADMIN_CONTENT_918",
@@ -969,25 +738,24 @@ class TestM8Stage3HttpRerankerClient(unittest.TestCase):
             content="OTHER_PUBLIC_CONTENT_207",
             similarity_score=0.61,
         )
-        secret_query = "SECRET_HTTP_QUERY_554"
-        fb_cfg = RerankerConfig(
-            api_key="SECRET_HTTP_API_KEY_772",
-            fallback_on_error=True,
-            max_retries=0,
-            retry_backoff_seconds=0.0,
+        secret_query = "SECRET_INTERNAL_QUERY_554"
+
+        bound_client = CrossEncoderRerankerClient(
+            RerankerConfig(max_candidates=1, fallback_on_error=True),
+            cross_encoder=_DummyCrossEncoder(lambda pairs: [[1.0] for _ in pairs]),
         )
+        with self.assertRaises(RerankerValidationError):
+            bound_client.rerank(secret_query, [c0, c1])
 
-        def timeout_handler(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectTimeout("timed out")
-
-        with HttpRerankerClient(
-            config=fb_cfg, transport=httpx.MockTransport(timeout_handler)
-        ) as client:
-            with self.assertLogs("src.rag.reranking.client", level=logging.WARNING) as cm:
-                batch = client.rerank(secret_query, [c0, c1], top_k=1)
+        nan_client = CrossEncoderRerankerClient(
+            RerankerConfig(fallback_on_error=True),
+            cross_encoder=_DummyCrossEncoder(lambda pairs: [[float("nan")] for _ in pairs]),
+        )
+        with self.assertLogs("src.rag.reranking.client", level=logging.WARNING) as cm:
+            batch = nan_client.rerank(secret_query, [c0, c1], top_k=1)
 
         self.assertFalse(batch.reranked)
-        self.assertEqual(batch.fallback_reason, "RerankerTimeoutError")
+        self.assertEqual(batch.fallback_reason, "RerankerInferenceError")
         self.assertEqual(len(batch.results), 1)
         self.assertEqual(batch.results[0].document_id, c0.document_id)
         self.assertEqual(batch.results[0].retrieval_score, 0.82)
@@ -996,7 +764,6 @@ class TestM8Stage3HttpRerankerClient(unittest.TestCase):
         joined_logs = "\n".join(cm.output)
         self.assertNotIn(secret_query, joined_logs)
         self.assertNotIn("PRIVATE_ADMIN_CONTENT_918", joined_logs)
-        self.assertNotIn("SECRET_HTTP_API_KEY_772", joined_logs)
 
 
 class TestM8Stage3RerankingRetriever(unittest.TestCase):
@@ -1050,7 +817,7 @@ class TestM8Stage3RerankingRetriever(unittest.TestCase):
         self.assertEqual(store.calls[-1]["limit"], 4)
         self.assertEqual(len(res_disabled.results), 4)
 
-    def test_two_stage_retrieval_with_mock_and_http_clients(self) -> None:
+    def test_two_stage_retrieval_with_mock_and_internal_clients(self) -> None:
         pipeline = EmbeddingPipeline(DeterministicMockEmbeddingClient())
         cands = [
             _make_kb_result(
@@ -1096,43 +863,29 @@ class TestM8Stage3RerankingRetriever(unittest.TestCase):
             res.total_ms, res.embed_ms + res.db_ms + res.rerank_ms, places=6
         )
 
-        # 2. With HttpRerankerClient + MockTransport
-        def http_handler(request: httpx.Request) -> httpx.Response:
-            body = json.loads(request.content.decode("utf-8"))
-            self.assertEqual(len(body["candidates"]), 10)
-            self.assertEqual(body["top_k"], 3)
-            return httpx.Response(
-                200,
-                json={
-                    "request_id": "req-two-stage",
-                    "model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-                    "candidate_count": 10,
-                    "returned_count": 3,
-                    "inference_ms": 14.0,
-                    "results": [
-                        {"candidate_index": 7, "rerank_score": 8.5, "rerank_rank": 1},
-                        {"candidate_index": 2, "rerank_score": 1.0, "rerank_rank": 2},
-                        {"candidate_index": 0, "rerank_score": -1.0, "rerank_rank": 3},
-                    ],
-                },
-            )
-
-        with HttpRerankerClient(transport=httpx.MockTransport(http_handler)) as http_client:
-            http_retriever = RerankingRetriever(
-                pipeline=pipeline, store=store, reranker=http_client
-            )
-            http_res = http_retriever.retrieve(
-                "annual subscription refund window",
-                org_id,
-                ["public", "internal_staff"],
-                top_k=3,
-                candidate_k=10,
-            )
-        self.assertTrue(http_res.reranked)
-        self.assertEqual([r.chunk_index for r in http_res.results], [7, 2, 0])
-        self.assertEqual(http_res.results[0].retrieval_score, 0.76)
-        self.assertEqual(http_res.results[0].rerank_score, 8.5)
-        self.assertEqual(http_res.request_id, "req-two-stage")
+        # 2. With internal CrossEncoderRerankerClient
+        ce = _DummyCrossEncoder(
+            lambda pairs: [
+                [8.5] if "21 days" in c else ([1.0] if "Section 2" in c else [-1.0])
+                for _q, c in pairs
+            ]
+        )
+        internal_client = CrossEncoderRerankerClient(cross_encoder=ce)
+        internal_retriever = RerankingRetriever(
+            pipeline=pipeline, store=store, reranker=internal_client
+        )
+        internal_res = internal_retriever.retrieve(
+            "annual subscription refund window",
+            org_id,
+            ["public", "internal_staff"],
+            top_k=3,
+            candidate_k=10,
+        )
+        self.assertTrue(internal_res.reranked)
+        self.assertEqual([r.chunk_index for r in internal_res.results], [7, 2, 0])
+        self.assertEqual(internal_res.results[0].retrieval_score, 0.76)
+        self.assertEqual(internal_res.results[0].rerank_score, 8.5)
+        self.assertTrue(bool(internal_res.request_id))
 
     def test_retrieve_argument_validation(self) -> None:
         pipeline = EmbeddingPipeline(DeterministicMockEmbeddingClient())

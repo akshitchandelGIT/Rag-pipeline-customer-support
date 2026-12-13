@@ -19,7 +19,7 @@ from src.rag.embeddings import EmbeddingPipeline, SentenceTransformerEmbeddingCl
 from src.rag.embeddings.models import EmbeddingError
 from src.rag.reranking import (
     BaseRerankerClient,
-    HttpRerankerClient,
+    CrossEncoderRerankerClient,
     RerankerConfig,
     RerankerError,
 )
@@ -156,11 +156,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Enable Stage-2 cross-encoder reranking over Stage-1 candidate pool.",
     )
     parser.add_argument(
-        "--reranker-url",
-        default=None,
-        help="Override independent reranking service base URL (e.g., http://127.0.0.1:8001).",
-    )
-    parser.add_argument(
         "--candidate-k",
         type=int,
         default=None,
@@ -194,22 +189,31 @@ def _load_baseline_summary(path_str: str) -> Dict[str, Any]:
     return parsed
 
 
-def _build_strict_reranker_client(reranker_url: Optional[str]) -> HttpRerankerClient:
-    """Build strict fail-closed HttpRerankerClient from env with optional URL override."""
+def _build_strict_reranker_client(
+    *,
+    local_files_only: bool = True,
+) -> CrossEncoderRerankerClient:
+    """Build strict fail-closed internal CrossEncoderRerankerClient and load weights once."""
     env_cfg = RerankerConfig.from_env()
     strict_cfg = RerankerConfig(
         enabled=True,
-        base_url=reranker_url if reranker_url else env_cfg.base_url,
-        api_key=env_cfg.api_key,
-        connect_timeout_seconds=env_cfg.connect_timeout_seconds,
-        read_timeout_seconds=env_cfg.read_timeout_seconds,
-        max_retries=env_cfg.max_retries,
-        retry_backoff_seconds=env_cfg.retry_backoff_seconds,
         default_candidate_k=env_cfg.default_candidate_k,
         fallback_on_error=False,
         skip_single_candidate=env_cfg.skip_single_candidate,
+        model_name=env_cfg.model_name,
+        device=env_cfg.device,
+        max_length=env_cfg.max_length,
+        batch_size=env_cfg.batch_size,
+        local_files_only=local_files_only,
+        max_candidates=env_cfg.max_candidates,
+        max_query_chars=env_cfg.max_query_chars,
+        max_content_chars=env_cfg.max_content_chars,
+        max_concurrent_requests=env_cfg.max_concurrent_requests,
+        queue_timeout_seconds=env_cfg.queue_timeout_seconds,
     )
-    return HttpRerankerClient(strict_cfg)
+    client = CrossEncoderRerankerClient(strict_cfg, local_files_only=local_files_only)
+    client.load_model()
+    return client
 
 
 def _ingest_isolated_corpus(
@@ -356,11 +360,15 @@ def run_cli(
         reranker_obj: Optional[BaseRerankerClient] = None
         resolved_candidate_k: Optional[int] = args.candidate_k
         if args.rerank:
-            reranker_obj = (
-                reranker_factory()
-                if reranker_factory is not None
-                else _build_strict_reranker_client(args.reranker_url)
-            )
+            if reranker_factory is not None:
+                reranker_obj = reranker_factory()
+                load_fn = getattr(reranker_obj, "load_model", None)
+                if callable(load_fn):
+                    load_fn()
+            else:
+                reranker_obj = _build_strict_reranker_client(
+                    local_files_only=bool(args.local_files_only),
+                )
             if resolved_candidate_k is None:
                 resolved_candidate_k = 20
 
@@ -422,6 +430,9 @@ def run_cli(
                 r_close = getattr(reranker_obj, "close", None)
                 if callable(r_close):
                     r_close()
+                r_unload = getattr(reranker_obj, "unload_model", None)
+                if callable(r_unload):
+                    r_unload()
 
         report: EvalReport = build_eval_report(
             quality_result=quality_res,

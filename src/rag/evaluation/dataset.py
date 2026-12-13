@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple, Union
+
+import psycopg
 
 from src.rag.chunking import (
     ChunkingError,
@@ -18,9 +21,16 @@ from src.rag.chunking import (
     VALID_ACCESS_LEVELS,
     chunk_document,
 )
-from src.rag.storage import StorageValidationError, validate_storage_uuid_v4
+from src.rag.ingestion.models import load_ingestion_storage_config
+from src.rag.storage import (
+    StorageConfig,
+    StorageError,
+    StorageValidationError,
+    set_tenant_session_context,
+    validate_storage_uuid_v4,
+)
 
-from src.rag.evaluation.exceptions import DatasetValidationError
+from src.rag.evaluation.exceptions import DatasetValidationError, EvaluationExecutionError
 from src.rag.evaluation.models import (
     CorpusChunkMeta,
     CorpusDocumentMeta,
@@ -632,6 +642,334 @@ def build_corpus_manifest_from_chunks(
         )
 
     return CorpusManifest(documents=doc_map, chunks=chunk_map)
+
+
+def extract_heading_path_from_content(
+    content: str, fallback_title: str = ""
+) -> Tuple[str, ...]:
+    """Extract normalized heading_path segments from an M9/M3 [Document: ...] breadcrumb."""
+    text = str(content or "")
+    first_line = text.splitlines()[0].strip() if text else ""
+    if first_line.startswith("[Document: ") and first_line.endswith("]"):
+        inner = first_line[len("[Document: ") : -1].strip()
+        if " | " in inner:
+            inner = inner.split(" | ", 1)[0].strip()
+        parts = tuple(seg.strip() for seg in inner.split(" > ") if seg.strip())
+        if parts:
+            return parts
+
+    fallback = str(fallback_title or "").strip()
+    return (fallback,) if fallback else ("Document",)
+
+
+def _validate_optional_manifest_filters(
+    org_id: Optional[str],
+    authorized_tiers: Optional[Sequence[str]],
+) -> Tuple[Optional[str], Optional[Tuple[str, ...]]]:
+    """Validate optional tenant and tier filter arguments fail-closed."""
+    resolved_org = _require_uuid_v4(org_id, "manifest.filter.org_id") if org_id is not None else None
+    resolved_tiers: Optional[Tuple[str, ...]] = None
+    if authorized_tiers is not None:
+        if isinstance(authorized_tiers, (str, bytes)) or not isinstance(
+            authorized_tiers, Sequence
+        ):
+            raise DatasetValidationError(
+                "manifest.filter.authorized_tiers must be a non-empty sequence of access levels"
+            )
+        resolved_tiers = _require_unique_str_tuple(
+            list(authorized_tiers),
+            "manifest.filter.authorized_tiers",
+            allow_empty=False,
+            allowed_values=VALID_ACCESS_LEVELS,
+        )
+    return resolved_org, resolved_tiers
+
+
+def build_corpus_manifest_from_rows(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    org_id: Optional[str] = None,
+    authorized_tiers: Optional[Sequence[str]] = None,
+) -> CorpusManifest:
+    """Build and validate a CorpusManifest from M9 knowledge_base_articles rows."""
+    filter_org_id, filter_tiers = _validate_optional_manifest_filters(
+        org_id, authorized_tiers
+    )
+    filter_tiers_set = frozenset(filter_tiers) if filter_tiers is not None else None
+
+    if isinstance(rows, (str, bytes)) or not isinstance(rows, Sequence):
+        raise DatasetValidationError("rows must be a sequence of row mappings")
+    if not rows:
+        raise DatasetValidationError(
+            "Cannot build CorpusManifest from empty database chunk rows"
+        )
+
+    chunk_map: Dict[Tuple[str, int], CorpusChunkMeta] = {}
+    doc_chunks: Dict[str, List[CorpusChunkMeta]] = {}
+
+    for idx, raw_row in enumerate(rows):
+        row = _require_dict(raw_row, f"rows[{idx}]")
+        doc_id = _require_uuid_v4(
+            _require_field(row, "document_id", f"rows[{idx}]"),
+            f"rows[{idx}].document_id",
+        )
+        row_org_id = _require_uuid_v4(
+            _require_field(row, "org_id", f"rows[{idx}]"),
+            f"rows[{idx}].org_id",
+        )
+        chunk_index = _require_non_negative_int(
+            _require_field(row, "chunk_index", f"rows[{idx}]"),
+            f"rows[{idx}].chunk_index",
+        )
+        title = _require_non_empty_str(
+            _require_field(row, "title", f"rows[{idx}]"),
+            f"rows[{idx}].title",
+        ).strip()
+        content = _require_non_empty_str(
+            _require_field(row, "content", f"rows[{idx}]"),
+            f"rows[{idx}].content",
+        )
+        access_level = _require_non_empty_str(
+            _require_field(row, "access_level", f"rows[{idx}]"),
+            f"rows[{idx}].access_level",
+        )
+        if access_level not in VALID_ACCESS_LEVELS:
+            raise DatasetValidationError(
+                f"rows[{idx}].access_level '{access_level}' is invalid; "
+                f"expected one of {sorted(VALID_ACCESS_LEVELS)}"
+            )
+
+        if filter_org_id is not None and row_org_id != filter_org_id:
+            raise DatasetValidationError(
+                f"Tenant boundary violation in manifest rows[{idx}]: "
+                f"expected org_id '{filter_org_id}', got '{row_org_id}'"
+            )
+        if filter_tiers_set is not None and access_level not in filter_tiers_set:
+            raise DatasetValidationError(
+                f"Access-tier boundary violation in manifest rows[{idx}]: "
+                f"tier '{access_level}' is outside authorized_tiers {list(filter_tiers or ())}"
+            )
+
+        chunk_key = (doc_id, chunk_index)
+        if chunk_key in chunk_map:
+            raise DatasetValidationError(
+                f"Duplicate chunk key (document_id='{doc_id}', chunk_index={chunk_index}) "
+                "while building CorpusManifest from database rows"
+            )
+
+        chunk_meta = CorpusChunkMeta(
+            document_id=doc_id,
+            chunk_index=chunk_index,
+            org_id=row_org_id,
+            access_level=access_level,
+            title=title,
+            heading_path=extract_heading_path_from_content(content, fallback_title=title),
+            content=content,
+        )
+        chunk_map[chunk_key] = chunk_meta
+        doc_chunks.setdefault(doc_id, []).append(chunk_meta)
+
+    doc_map: Dict[str, CorpusDocumentMeta] = {}
+    for doc_id, chunks_list in doc_chunks.items():
+        first = chunks_list[0]
+        indices = sorted(c.chunk_index for c in chunks_list)
+        expected_indices = list(range(len(chunks_list)))
+        if indices != expected_indices:
+            raise DatasetValidationError(
+                f"Non-contiguous chunk indices for document_id='{doc_id}': "
+                f"expected 0..{len(chunks_list) - 1}, got {indices}"
+            )
+        for other in chunks_list[1:]:
+            if (
+                other.org_id != first.org_id
+                or other.access_level != first.access_level
+                or other.title != first.title
+            ):
+                raise DatasetValidationError(
+                    f"Inconsistent document metadata across chunks for document_id='{doc_id}'"
+                )
+        doc_map[doc_id] = CorpusDocumentMeta(
+            document_id=doc_id,
+            org_id=first.org_id,
+            access_level=first.access_level,
+            title=first.title,
+            chunk_count=len(chunks_list),
+        )
+
+    return CorpusManifest(documents=doc_map, chunks=chunk_map)
+
+
+def _fetch_ingestion_manifest_rows(
+    active_conn: Any,
+    *,
+    org_id: Optional[str],
+    authorized_tiers: Optional[Tuple[str, ...]],
+    enforce_read_only: bool,
+) -> List[Dict[str, Any]]:
+    """Execute read-only parameterized SELECT over knowledge_base_articles."""
+    clauses: List[str] = []
+    params: Dict[str, Any] = {}
+    if org_id is not None:
+        clauses.append("org_id = %(org_id)s")
+        params["org_id"] = org_id
+    if authorized_tiers is not None:
+        clauses.append("access_level = ANY(%(authorized_tiers)s)")
+        params["authorized_tiers"] = list(authorized_tiers)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = (
+        "SELECT document_id, org_id, chunk_index, title, content, access_level "
+        "FROM knowledge_base_articles "
+        f"{where_sql} "
+        "ORDER BY org_id ASC, document_id ASC, chunk_index ASC;"
+    )
+
+    def _run_select() -> List[Dict[str, Any]]:
+        if enforce_read_only:
+            with active_conn.cursor() as ro_cur:
+                ro_cur.execute("SET TRANSACTION READ ONLY;")
+                ro_cur.execute("SHOW transaction_read_only;")
+                ro_row = ro_cur.fetchone()
+                if not ro_row or str(ro_row[0]).strip().lower() != "on":
+                    raise EvaluationExecutionError(
+                        "Refusing M9 manifest read: PostgreSQL READ ONLY transaction is not active"
+                    )
+        if org_id is not None and isinstance(active_conn, psycopg.Connection):
+            set_tenant_session_context(active_conn, org_id)
+
+        with active_conn.cursor() as cur:
+            cur.execute(sql, params)
+            fetched = cur.fetchall()
+
+        return [
+            {
+                "document_id": str(r[0]),
+                "org_id": str(r[1]),
+                "chunk_index": int(r[2]),
+                "title": str(r[3]),
+                "content": str(r[4]),
+                "access_level": str(r[5]),
+            }
+            for r in fetched
+        ]
+
+    if enforce_read_only:
+        with active_conn.transaction():
+            return _run_select()
+    return _run_select()
+
+
+def load_ingestion_corpus_manifest(
+    config: Optional[StorageConfig] = None,
+    *,
+    org_id: Optional[str] = None,
+    authorized_tiers: Optional[Sequence[str]] = None,
+    conn: Optional[Any] = None,
+) -> CorpusManifest:
+    """Read documents and chunks from isolated M9 DB (port 5435) in READ ONLY mode."""
+    from src.rag.evaluation.runner import verify_isolated_ingestion_db
+
+    resolved_org, resolved_tiers = _validate_optional_manifest_filters(
+        org_id, authorized_tiers
+    )
+    resolved_config = (
+        config if config is not None else load_ingestion_storage_config()
+    )
+    verify_isolated_ingestion_db(resolved_config, conn=conn)
+
+    if conn is not None:
+        is_live_psycopg = isinstance(conn, psycopg.Connection)
+        try:
+            rows = _fetch_ingestion_manifest_rows(
+                conn,
+                org_id=resolved_org,
+                authorized_tiers=resolved_tiers,
+                enforce_read_only=is_live_psycopg,
+            )
+        except (EvaluationExecutionError, DatasetValidationError):
+            raise
+        except (psycopg.Error, StorageError) as exc:
+            raise EvaluationExecutionError(
+                f"Failed to read M9 corpus manifest rows: {exc}"
+            ) from exc
+        return build_corpus_manifest_from_rows(
+            rows, org_id=resolved_org, authorized_tiers=resolved_tiers
+        )
+
+    try:
+        timeout = max(1, int(math.ceil(resolved_config.connection_timeout_seconds)))
+        with psycopg.connect(resolved_config.dsn, connect_timeout=timeout) as live_conn:
+            rows = _fetch_ingestion_manifest_rows(
+                live_conn,
+                org_id=resolved_org,
+                authorized_tiers=resolved_tiers,
+                enforce_read_only=True,
+            )
+    except (EvaluationExecutionError, DatasetValidationError):
+        raise
+    except (psycopg.Error, StorageError) as exc:
+        raise EvaluationExecutionError(
+            f"Failed to read M9 corpus manifest from isolated ingestion DB: {exc}"
+        ) from exc
+
+    return build_corpus_manifest_from_rows(
+        rows, org_id=resolved_org, authorized_tiers=resolved_tiers
+    )
+
+
+def summarize_corpus_manifest(manifest: CorpusManifest) -> Dict[str, Any]:
+    """Summarize document and chunk counts grouped by org_id, document, and access_level."""
+    if not isinstance(manifest, CorpusManifest):
+        raise DatasetValidationError(
+            f"manifest must be a CorpusManifest, got {type(manifest).__name__}"
+        )
+
+    by_org: Dict[str, Dict[str, Any]] = {}
+    by_access_level: Dict[str, Dict[str, int]] = {}
+
+    for doc in sorted(
+        manifest.documents.values(),
+        key=lambda d: (d.org_id, d.access_level, d.title, d.document_id),
+    ):
+        org_bucket = by_org.setdefault(
+            doc.org_id,
+            {
+                "document_count": 0,
+                "chunk_count": 0,
+                "by_access_level": {},
+                "documents": [],
+            },
+        )
+        org_bucket["document_count"] += 1
+        org_bucket["chunk_count"] += doc.chunk_count
+
+        org_tier = org_bucket["by_access_level"].setdefault(
+            doc.access_level, {"document_count": 0, "chunk_count": 0}
+        )
+        org_tier["document_count"] += 1
+        org_tier["chunk_count"] += doc.chunk_count
+
+        org_bucket["documents"].append(
+            {
+                "document_id": doc.document_id,
+                "title": doc.title,
+                "access_level": doc.access_level,
+                "chunk_count": doc.chunk_count,
+            }
+        )
+
+        global_tier = by_access_level.setdefault(
+            doc.access_level, {"document_count": 0, "chunk_count": 0}
+        )
+        global_tier["document_count"] += 1
+        global_tier["chunk_count"] += doc.chunk_count
+
+    return {
+        "total_documents": len(manifest.documents),
+        "total_chunks": len(manifest.chunks),
+        "by_access_level": by_access_level,
+        "by_org": by_org,
+    }
 
 
 def load_corpus_manifest(data_dir: Union[str, Path]) -> CorpusManifest:

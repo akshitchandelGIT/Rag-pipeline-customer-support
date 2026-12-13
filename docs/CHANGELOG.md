@@ -2,6 +2,16 @@
 
 Meaningful, reviewable changes only. Add date, milestone, summary, tests, and commit reference (if available).
 
+## Milestone M10: Live M9 Retrieval/Reranking Validation & Internal Reranker Consolidation (Stages 1–6C)
+- **Date:** 2026-12-11
+- **Summary:**
+  - **Stage 1:** Added fail-closed port-`5435` `rag_ingestion_db` verification (`verify_isolated_ingestion_db_config`, `verify_isolated_ingestion_db`) and read-only `load_ingestion_corpus_manifest()` (`src/rag/evaluation/{runner,dataset}.py`).
+  - **Stage 2:** Preserved full telemetry (`chunk_id`, `retrieval_score`, `rerank_score`, `original_rank`, `rerank_rank`, `reranked`, `fallback_reason`) across `RetrievedItemSnapshot`, `QueryEvalResult`, `reporter.py`, and `evaluate_baseline_and_reranked(..., target_profile="m9_ingestion")`.
+  - **Stage 3:** Created `eval/datasets/m9_pdf_eval_v1.json` (`22` quality queries, `14` security checks covering all `5` ingested PDFs, `2` orgs, and `3` access tiers).
+  - **Stage 4:** Modernized `src/rag/evaluation/inspection.py` with dynamic metric deltas, dynamic tenant labels, missing-vs-zero rerank score formatting, Stage-1 miss badges, Precision metrics, and optional Security Gate & Latency Telemetry panels.
+  - **Stage 5:** Executed live read-only evaluation on `127.0.0.1:5435/rag_ingestion_db` via `scripts/run_m10_evaluation.py` (`eval/reports/m10_baseline/`, `eval/reports/m10_reranked/`, `reranking_inspection.html`): Chunk `HR@1` `0.8182 -> 0.9545`, `MRR@5` `0.9015 -> 0.9773`, `nDCG@5` `0.8261 -> 0.9518`, `14/14` Mode A security pass, `5` docs / `71` chunks untouched.
+  - **Stages 6A–6C (`D-005`):** Implemented internal `CrossEncoderRerankerClient` in `src/rag/reranking/client.py`, updated `src/rag/evaluation/cli.py` and `scripts/run_m10_evaluation.py`, verified exact Stage 5 logit/metric parity, and retired `HttpRerankerClient`, `--reranker-url`, obsolete HTTP settings in `.env.example`, and `services/reranking-service/`.
+
 ## Milestone M9: Independent PDF Document Ingestion Pipeline & FastAPI API (Stages 1–5)
 - **Date:** 2026-12-09
 - **Summary:**
