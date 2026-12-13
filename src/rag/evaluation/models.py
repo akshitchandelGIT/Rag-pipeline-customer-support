@@ -163,6 +163,11 @@ class RetrievedItemSnapshot:
     document_relevant: bool
     heading_path: Tuple[str, ...] = ()
     content_excerpt: str = ""
+    chunk_id: Optional[str] = None
+    retrieval_score: Optional[float] = None
+    rerank_score: Optional[float] = None
+    original_rank: Optional[int] = None
+    rerank_rank: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -189,6 +194,8 @@ class QueryEvalResult:
     expected_document_ids: Tuple[str, ...] = ()
     expected_chunks: Tuple[ExpectedChunkRef, ...] = ()
     expected_passages: Tuple[str, ...] = ()
+    reranked: Optional[bool] = None
+    fallback_reason: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -329,3 +336,14 @@ class EvalReport:
     security_result: Optional[SecurityEvaluationResult] = None
     mode_b_results: Tuple[ModeBProbeResult, ...] = ()
     baseline_comparison: Optional[Dict[str, Any]] = None
+
+
+@dataclass(frozen=True)
+class PairedEvaluationResult:
+    """Paired Baseline (M5+M6) vs Reranked (M8 RerankingRetriever) evaluation result."""
+
+    baseline: QualityEvaluationResult
+    reranked: QualityEvaluationResult
+    comparison: Dict[str, Any]
+    security_baseline: Optional[SecurityEvaluationResult] = None
+    security_reranked: Optional[SecurityEvaluationResult] = None

@@ -144,13 +144,27 @@ def _serialize_latency_stats(summary: LatencySummary) -> Dict[str, Any]:
 
 
 def _serialize_snapshot(snap: RetrievedItemSnapshot) -> Dict[str, Any]:
+    retrieval_score = (
+        snap.retrieval_score
+        if snap.retrieval_score is not None
+        else snap.similarity_score
+    )
     return {
         "rank": snap.rank,
         "document_id": snap.document_id,
         "document_title": snap.title,
         "chunk_index": snap.chunk_index,
+        "chunk_id": snap.chunk_id,
         "heading_path": list(snap.heading_path),
         "similarity_score": round(float(snap.similarity_score), 4),
+        "retrieval_score": round(float(retrieval_score), 4),
+        "rerank_score": (
+            round(float(snap.rerank_score), 6)
+            if snap.rerank_score is not None
+            else None
+        ),
+        "original_rank": snap.original_rank,
+        "rerank_rank": snap.rerank_rank,
         "access_level": snap.access_level,
         "chunk_relevant_grade": snap.chunk_relevant_grade,
         "document_relevant": snap.document_relevant,
@@ -195,6 +209,8 @@ def _serialize_query_case(
         "is_weak_or_failed": bool(res.is_weak_or_failed),
         "failure_reasons": list(res.failure_reasons),
         "unverified_doc_leaks": int(res.unverified_doc_leaks),
+        "reranked": res.reranked,
+        "fallback_reason": res.fallback_reason,
         (
             "retrieved_results" if include_full_retrieved else "retrieved_top_5"
         ): [_serialize_snapshot(s) for s in snapshots],
@@ -1333,6 +1349,31 @@ def _reconstruct_query_results(
                 document_relevant=bool(s.get("document_relevant", False)),
                 heading_path=tuple(str(h) for h in s.get("heading_path", ())),
                 content_excerpt=str(s.get("content_excerpt", "")),
+                chunk_id=(
+                    str(s["chunk_id"])
+                    if isinstance(s.get("chunk_id"), str) and s["chunk_id"].strip()
+                    else None
+                ),
+                retrieval_score=(
+                    float(s["retrieval_score"])
+                    if s.get("retrieval_score") is not None
+                    else float(s.get("similarity_score", 0.0))
+                ),
+                rerank_score=(
+                    float(s["rerank_score"])
+                    if s.get("rerank_score") is not None
+                    else None
+                ),
+                original_rank=(
+                    int(s["original_rank"])
+                    if s.get("original_rank") is not None
+                    else None
+                ),
+                rerank_rank=(
+                    int(s["rerank_rank"])
+                    if s.get("rerank_rank") is not None
+                    else None
+                ),
             )
             for s in snapshots_raw
         )
@@ -1377,6 +1418,12 @@ def _reconstruct_query_results(
                 ),
                 expected_chunks=expected_chunks,
                 expected_passages=tuple(str(p) for p in item.get("expected_passages", ())),
+                reranked=item.get("reranked"),
+                fallback_reason=(
+                    str(item["fallback_reason"])
+                    if item.get("fallback_reason") is not None
+                    else None
+                ),
             )
         )
     return tuple(results)

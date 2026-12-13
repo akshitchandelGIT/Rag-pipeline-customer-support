@@ -1,141 +1,341 @@
-"""Offline HTML generator for the beginner-friendly M8 Reranking Inspection Report.
+"""Offline HTML generator for the Retrieval & Reranking Inspection Report.
 
-Reads ONLY existing frozen M7 & M8 evaluation artifacts plus data/raw corpus text.
-Never executes retrieval/reranking or alters evaluation metrics, JSON/CSV artifacts,
-or M7 baseline files.
+Reads saved baseline & reranked evaluation artifacts (plus optional CorpusManifest,
+EvalDataset, and security_report.json) without executing retrieval/reranking or
+mutating databases or baseline files.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from src.rag.evaluation.dataset import load_corpus_manifest
+from src.rag.evaluation.models import CorpusChunkMeta, CorpusDocumentMeta, CorpusManifest, EvalDataset
 
 DEFAULT_M7_DIR = Path("eval/reports/m7_baseline")
 DEFAULT_M8_DIR = Path("eval/reports/m8_reranked")
 DEFAULT_DATA_DIR = Path("data/raw")
 DEFAULT_OUTPUT_HTML = DEFAULT_M8_DIR / "reranking_inspection.html"
+DEFAULT_REPORT_TITLE = "Retrieval & Reranking Inspection Report"
 
-TENANT_LABELS: Dict[str, str] = {
+_M7_B2B_CORPUS_LABELS: Dict[str, str] = {
     "11111111-1111-4111-8111-111111111111": "Org A — Nexora Cloud",
     "22222222-2222-4222-8222-222222222222": "Org B — VertexFlow Solutions",
 }
 
 
+def _resolve_tenant_labels(
+    *,
+    cases: Sequence[Mapping[str, Any]],
+    manifest: Optional[CorpusManifest],
+    dataset: Optional[EvalDataset],
+    baseline_meta: Mapping[str, Any],
+    reranked_meta: Mapping[str, Any],
+    explicit_labels: Optional[Mapping[str, str]],
+) -> Dict[str, str]:
+    """Resolve readable tenant labels dynamically from explicit map, dataset, or manifest."""
+    if explicit_labels is not None:
+        return {str(k): str(v) for k, v in explicit_labels.items()}
+
+    corpus_name = (
+        dataset.corpus_name
+        if dataset is not None
+        else str(reranked_meta.get("corpus_name") or baseline_meta.get("corpus_name") or "")
+    )
+    exp_id = str(reranked_meta.get("experiment_id") or "")
+    base_id = str(baseline_meta.get("experiment_id") or "")
+
+    if corpus_name == "b2b_support_kb_raw_v1" or (
+        exp_id.startswith("m8-") and base_id.startswith("m7-")
+    ):
+        return dict(_M7_B2B_CORPUS_LABELS)
+
+    org_ids: List[str] = []
+    seen = set()
+    for c in cases:
+        oid = str(c.get("org_id", "")).strip()
+        if oid and oid not in seen:
+            seen.add(oid)
+            org_ids.append(oid)
+    if manifest is not None:
+        for doc in sorted(manifest.documents.values(), key=lambda d: (d.org_id, d.document_id)):
+            if doc.org_id not in seen:
+                seen.add(doc.org_id)
+                org_ids.append(doc.org_id)
+
+    labels: Dict[str, str] = {}
+    for idx, oid in enumerate(sorted(org_ids)):
+        suffix = chr(ord("A") + idx) if idx < 26 else str(idx + 1)
+        if oid.startswith("11111111-1111-4111-"):
+            labels[oid] = f"Org A ({oid[:8]})"
+        elif oid.startswith("22222222-2222-4222-"):
+            labels[oid] = f"Org B ({oid[:8]})"
+        else:
+            labels[oid] = f"Org {suffix} ({oid[:8]})"
+    return labels
+
+
+def _resolve_manifest(
+    *,
+    manifest: Optional[CorpusManifest],
+    data_dir: Optional[Union[str, Path]],
+    base_cases: Sequence[Mapping[str, Any]],
+    rr_cases: Sequence[Mapping[str, Any]],
+) -> CorpusManifest:
+    """Resolve CorpusManifest from explicit arg, Markdown data_dir, or saved JSON artifacts."""
+    if manifest is not None:
+        return manifest
+
+    if data_dir is not None:
+        dir_path = Path(data_dir)
+        if dir_path.is_dir() and any(dir_path.rglob("*.md")):
+            return load_corpus_manifest(dir_path)
+
+    # Reconstruct lightweight manifest from retrieval_details.json snapshots when no MD corpus exists
+    docs: Dict[str, CorpusDocumentMeta] = {}
+    chunks: Dict[Tuple[str, int], CorpusChunkMeta] = {}
+    doc_max_idx: Dict[str, int] = {}
+
+    for case_list in (base_cases, rr_cases):
+        for case in case_list:
+            org_id = str(case.get("org_id", ""))
+            for item in case.get("retrieved_results") or case.get("retrieved_top_5") or ():
+                doc_id = str(item.get("document_id", ""))
+                c_idx = int(item.get("chunk_index", 0))
+                title = str(item.get("document_title", item.get("title", doc_id)))
+                tier = str(item.get("access_level", "public"))
+                hp = tuple(str(h) for h in item.get("heading_path", ()))
+                excerpt = str(item.get("content_excerpt", ""))
+                key = (doc_id, c_idx)
+                if doc_id and key not in chunks:
+                    chunks[key] = CorpusChunkMeta(
+                        document_id=doc_id,
+                        chunk_index=c_idx,
+                        org_id=org_id,
+                        access_level=tier,
+                        title=title,
+                        heading_path=hp,
+                        content=excerpt,
+                    )
+                if doc_id:
+                    doc_max_idx[doc_id] = max(doc_max_idx.get(doc_id, -1), c_idx)
+                    if doc_id not in docs:
+                        docs[doc_id] = CorpusDocumentMeta(
+                            document_id=doc_id,
+                            org_id=org_id,
+                            access_level=tier,
+                            title=title,
+                            chunk_count=c_idx + 1,
+                        )
+            for exp_doc_id in case.get("expected_document_ids", ()):
+                doc_id = str(exp_doc_id)
+                if doc_id and doc_id not in docs:
+                    exp_tiers = case.get("expected_access_levels") or case.get("authorized_tiers") or ["public"]
+                    docs[doc_id] = CorpusDocumentMeta(
+                        document_id=doc_id,
+                        org_id=org_id,
+                        access_level=str(exp_tiers[0]),
+                        title=doc_id,
+                        chunk_count=1,
+                    )
+
+    for doc_id, max_idx in doc_max_idx.items():
+        d = docs[doc_id]
+        docs[doc_id] = CorpusDocumentMeta(
+            document_id=d.document_id,
+            org_id=d.org_id,
+            access_level=d.access_level,
+            title=d.title,
+            chunk_count=max(d.chunk_count, max_idx + 1),
+        )
+
+    return CorpusManifest(documents=docs, chunks=chunks)
+
+
+def _metric_at_k(metrics_map: Mapping[str, Any], k: int, metric: str) -> Optional[float]:
+    bucket = metrics_map.get(str(k))
+    if not isinstance(bucket, Mapping):
+        bucket = metrics_map.get(k)  # type: ignore[arg-type]
+    if not isinstance(bucket, Mapping):
+        return None
+    val = bucket.get(metric)
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
+    return None
+
+
+def _select_primary_k(chunk_metrics: Mapping[str, Any]) -> int:
+    for candidate in (5, 3, 1):
+        if str(candidate) in chunk_metrics or candidate in chunk_metrics:
+            return candidate
+    numeric = sorted(
+        int(k) for k in chunk_metrics.keys() if str(k).isdigit()
+    )
+    return numeric[0] if numeric else 5
+
+
+def _infer_stage_labels(
+    baseline_meta: Mapping[str, Any],
+    reranked_meta: Mapping[str, Any],
+) -> Tuple[str, str]:
+    """Derive concise display tags for baseline vs reranked runs from metadata."""
+    base_exp = str(baseline_meta.get("experiment_id") or "")
+    rr_exp = str(reranked_meta.get("experiment_id") or "")
+    base_tag = "M7" if base_exp.lower().startswith("m7") else "Baseline"
+    rr_tag = "M8" if rr_exp.lower().startswith("m8") else "Reranked"
+    return base_tag, rr_tag
+
+
 def classify_verdict(
     *,
-    c7: Dict[str, Any],
-    c8: Dict[str, Any],
-    exp_transitions: List[Dict[str, Any]],
+    c7: Mapping[str, Any],
+    c8: Mapping[str, Any],
+    exp_transitions: Sequence[Mapping[str, Any]],
+    top_cutoff: int = 5,
 ) -> Tuple[str, str]:
-    """Deterministically classify each query from existing M7 vs M8 evaluation metrics."""
-    m1_7 = c7["chunk_metrics_by_k"]["1"]
-    m1_8 = c8["chunk_metrics_by_k"]["1"]
-    m5_7 = c7["chunk_metrics_by_k"]["5"]
-    m5_8 = c8["chunk_metrics_by_k"]["5"]
+    """Deterministically classify each query from baseline vs reranked evaluation metrics."""
+    base_cm = c7.get("chunk_metrics_by_k", {})
+    rr_cm = c8.get("chunk_metrics_by_k", {})
+    k_main = _select_primary_k(rr_cm)
 
-    d_hr1 = round(m1_8["hit_rate"] - m1_7["hit_rate"], 4)
-    d_rec5 = round(m5_8["recall"] - m5_7["recall"], 4)
-    d_mrr5 = round(m5_8["mrr"] - m5_7["mrr"], 4)
-    d_ndcg5 = round(m5_8["ndcg"] - m5_7["ndcg"], 4)
+    b_hr1 = _metric_at_k(base_cm, 1, "hit_rate") or 0.0
+    r_hr1 = _metric_at_k(rr_cm, 1, "hit_rate") or 0.0
+    b_rec = _metric_at_k(base_cm, k_main, "recall") or 0.0
+    r_rec = _metric_at_k(rr_cm, k_main, "recall") or 0.0
+    b_mrr = _metric_at_k(base_cm, k_main, "mrr") or 0.0
+    r_mrr = _metric_at_k(rr_cm, k_main, "mrr") or 0.0
+    b_ndcg = _metric_at_k(base_cm, k_main, "ndcg") or 0.0
+    r_ndcg = _metric_at_k(rr_cm, k_main, "ndcg") or 0.0
 
-    dropped_from_top5 = [
-        t for t in exp_transitions if (t["orig_rank"] or 999) <= 5 and (t["new_rank"] or 999) > 5
+    d_hr1 = round(r_hr1 - b_hr1, 4)
+    d_rec = round(r_rec - b_rec, 4)
+    d_mrr = round(r_mrr - b_mrr, 4)
+    d_ndcg = round(r_ndcg - b_ndcg, 4)
+
+    dropped_from_topk = [
+        t
+        for t in exp_transitions
+        if (t["orig_rank"] or 999) <= top_cutoff and (t["new_rank"] or 999) > top_cutoff
     ]
-    rescued_into_top5 = [
-        t for t in exp_transitions if (t["orig_rank"] or 999) > 5 and (t["new_rank"] or 999) <= 5
+    rescued_into_topk = [
+        t
+        for t in exp_transitions
+        if (t["orig_rank"] or 999) > top_cutoff and (t["new_rank"] or 999) <= top_cutoff
     ]
-    all_missed_stage1 = all(t["orig_rank"] is None for t in exp_transitions)
+    all_missed_stage1 = bool(exp_transitions) and all(
+        t["orig_rank"] is None for t in exp_transitions
+    )
 
     if all_missed_stage1:
         return (
             "Needs Manual Review",
-            "Missing from PostgreSQL Top-20 candidates (Stage-1 coverage miss; reranking only reorders existing candidates and cannot retrieve new chunks).",
+            "Missing from Stage-1 candidate pool (Stage-1 coverage miss; reranking only reorders existing candidates and cannot retrieve new chunks).",
         )
 
-    if dropped_from_top5 and (d_mrr5 > 0 or d_hr1 > 0):
+    if dropped_from_topk and (d_mrr > 0 or d_hr1 > 0):
         dropped_desc = ", ".join(
             f"chunk #{t['chunk_index']} ({t['orig_rank']}->{t['new_rank']})"
-            for t in dropped_from_top5
+            for t in dropped_from_topk
         )
         return (
             "Needs Manual Review",
-            f"Mixed result: MRR@5 improved ({d_mrr5:+.4f}), but expected {dropped_desc} dropped out of Final Top-5 (Recall@5 {d_rec5:+.4f}, nDCG@5 {d_ndcg5:+.4f}).",
+            f"Mixed result: MRR@{k_main} improved ({d_mrr:+.4f}), but expected {dropped_desc} "
+            f"dropped out of Final Top-{top_cutoff} (Recall@{k_main} {d_rec:+.4f}, nDCG@{k_main} {d_ndcg:+.4f}).",
         )
 
-    if d_rec5 < 0 or d_hr1 < 0 or d_mrr5 < 0:
-        if d_rec5 == 0 and d_mrr5 == 0 and d_hr1 == 0 and d_ndcg5 < 0:
+    if d_rec < 0 or d_hr1 < 0 or d_mrr < 0:
+        if d_rec == 0 and d_mrr == 0 and d_hr1 == 0 and d_ndcg < 0:
             return (
                 "Needs Manual Review",
-                f"Both expected chunks remained in Top-5, but lower-grade chunk moved above higher-grade chunk (dnDCG@5={d_ndcg5:+.4f}).",
+                f"Both expected chunks remained in Top-{top_cutoff}, but lower-grade chunk moved above higher-grade chunk (dnDCG@{k_main}={d_ndcg:+.4f}).",
             )
         return (
             "Regressed",
-            f"Top-5 quality became worse: dHR@1={d_hr1:+.4f}, dRecall@5={d_rec5:+.4f}, dMRR@5={d_mrr5:+.4f}, dnDCG@5={d_ndcg5:+.4f}.",
+            f"Top-{top_cutoff} quality became worse: dHR@1={d_hr1:+.4f}, dRecall@{k_main}={d_rec:+.4f}, "
+            f"dMRR@{k_main}={d_mrr:+.4f}, dnDCG@{k_main}={d_ndcg:+.4f}.",
         )
 
-    if c8["is_weak_or_failed"] and d_mrr5 == 0 and d_rec5 == 0 and d_ndcg5 == 0:
+    if c8.get("is_weak_or_failed") and d_mrr == 0 and d_rec == 0 and d_ndcg == 0:
         shifts = ", ".join(
             f"chunk #{t['chunk_index']} ({t['orig_rank']}->{t['new_rank']})"
             for t in exp_transitions
         )
         return (
             "Needs Manual Review",
-            f"Expected chunk(s) [{shifts}] moved inside Top-20, but remained outside Top-5 both before and after reranking.",
+            f"Expected chunk(s) [{shifts}] moved inside Stage-1 candidates, but remained outside Top-{top_cutoff} both before and after reranking.",
         )
 
-    if rescued_into_top5 or d_hr1 > 0 or d_mrr5 > 0 or d_rec5 > 0 or d_ndcg5 > 0:
+    if rescued_into_topk or d_hr1 > 0 or d_mrr > 0 or d_rec > 0 or d_ndcg > 0:
         reasons = []
-        if rescued_into_top5:
+        if rescued_into_topk:
             r_txt = ", ".join(
                 f"chunk #{t['chunk_index']} ({t['orig_rank']}->{t['new_rank']})"
-                for t in rescued_into_top5
+                for t in rescued_into_topk
             )
-            reasons.append(f"rescued {r_txt} into Top-5")
+            reasons.append(f"rescued {r_txt} into Top-{top_cutoff}")
         if d_hr1 > 0:
             reasons.append(f"promoted expected chunk to Rank #1 (dHR@1={d_hr1:+.4f})")
-        if d_mrr5 > 0 or d_ndcg5 > 0:
-            reasons.append(f"dMRR@5={d_mrr5:+.4f}, dRecall@5={d_rec5:+.4f}, dnDCG@5={d_ndcg5:+.4f}")
+        if d_mrr > 0 or d_ndcg > 0:
+            reasons.append(
+                f"dMRR@{k_main}={d_mrr:+.4f}, dRecall@{k_main}={d_rec:+.4f}, dnDCG@{k_main}={d_ndcg:+.4f}"
+            )
         return ("Improved", "Relevant results became better ranked: " + "; ".join(reasons) + ".")
 
     return (
         "Unchanged",
-        "Top-5 outcome remained the same: expected chunks kept identical Top-5 positions and quality scores.",
+        f"Top-{top_cutoff} outcome remained the same: expected chunks kept identical Top-{top_cutoff} positions and quality scores.",
     )
 
 
 def _classify_chunk_disposition(
     orig_rank: Optional[int],
     new_rank: Optional[int],
+    *,
+    baseline_tag: str = "M7",
+    candidate_k: int = 20,
+    top_cutoff: int = 5,
 ) -> str:
-    """Classify Top-5 retention status of a single expected ground-truth chunk."""
+    """Classify Top-K retention status of a single expected ground-truth chunk."""
     if orig_rank is None or new_rank is None:
-        return "Not in M7 Top 20 (Stage-1 miss)"
-    if orig_rank > 5 and new_rank <= 5:
-        return "Promoted into Top 5"
-    if orig_rank <= 5 and new_rank > 5:
-        return "Dropped outside Top 5"
-    if orig_rank <= 5 and new_rank <= 5:
-        return "Moved down but retained in Top 5" if new_rank > orig_rank else "Retained in Top 5"
+        if baseline_tag == "M7":
+            return f"Not in M7 Top {candidate_k} (Stage-1 miss)"
+        return f"Outside Stage-1 Top {candidate_k} (Stage-1 miss)"
+    if orig_rank > top_cutoff and new_rank <= top_cutoff:
+        return f"Promoted into Top {top_cutoff}"
+    if orig_rank <= top_cutoff and new_rank > top_cutoff:
+        return f"Dropped outside Top {top_cutoff}"
+    if orig_rank <= top_cutoff and new_rank <= top_cutoff:
+        return (
+            f"Moved down but retained in Top {top_cutoff}"
+            if new_rank > orig_rank
+            else f"Retained in Top {top_cutoff}"
+        )
     if new_rank < orig_rank:
-        return "Moved up (outside Top 5)"
+        return f"Moved up (outside Top {top_cutoff})"
     if new_rank > orig_rank:
-        return "Moved down (outside Top 5)"
-    return "Unchanged outside Top 5"
+        return f"Moved down (outside Top {top_cutoff})"
+    return f"Unchanged outside Top {top_cutoff}"
 
 
 def _compute_retention_summary(
-    exp_transitions: List[Dict[str, Any]],
+    exp_transitions: Sequence[Mapping[str, Any]],
+    *,
+    top_cutoff: int = 5,
 ) -> Dict[str, Any]:
     """Compute exact before/after relevant chunk counts and retention classification."""
     total_expected = len(exp_transitions)
     rel_top5_before = sum(
-        1 for t in exp_transitions if t["orig_rank"] is not None and t["orig_rank"] <= 5
+        1
+        for t in exp_transitions
+        if t["orig_rank"] is not None and int(t["orig_rank"]) <= top_cutoff
     )
     rel_top5_after = sum(
-        1 for t in exp_transitions if t["new_rank"] is not None and t["new_rank"] <= 5
+        1
+        for t in exp_transitions
+        if t["new_rank"] is not None and int(t["new_rank"]) <= top_cutoff
     )
     rel_top20_before = sum(1 for t in exp_transitions if t["orig_rank"] is not None)
     rel_top20_after = sum(1 for t in exp_transitions if t["new_rank"] is not None)
@@ -159,12 +359,13 @@ def _compute_retention_summary(
 
 def _compute_top5_diff(
     *,
-    orig_top20: List[Dict[str, Any]],
-    reranked_all20: List[Dict[str, Any]],
+    orig_top20: Sequence[Mapping[str, Any]],
+    reranked_all20: Sequence[Mapping[str, Any]],
+    top_cutoff: int = 5,
 ) -> Dict[str, Any]:
-    """Summarize exact Before Top-5 vs After Top-5 chunk movements from artifact lists."""
-    before_top5 = orig_top20[:5]
-    after_top5 = reranked_all20[:5]
+    """Summarize exact Before Top-K vs After Top-K chunk movements from artifact lists."""
+    before_top5 = list(orig_top20[:top_cutoff])
+    after_top5 = list(reranked_all20[:top_cutoff])
     before_keys = {(item["document_id"], item["chunk_index"]) for item in before_top5}
     after_keys = {(item["document_id"], item["chunk_index"]) for item in after_top5}
 
@@ -175,10 +376,10 @@ def _compute_top5_diff(
         item for item in before_top5 if (item["document_id"], item["chunk_index"]) not in after_keys
     ]
     moved_up = [
-        item for item in after_top5 if item["rank_delta"] > 0
+        item for item in after_top5 if item.get("rank_delta") is not None and item["rank_delta"] > 0
     ]
     moved_down = [
-        item for item in before_top5 if item["rank_delta"] < 0
+        item for item in before_top5 if item.get("rank_delta") is not None and item["rank_delta"] < 0
     ]
 
     return {
@@ -191,13 +392,197 @@ def _compute_top5_diff(
     }
 
 
+def _extract_finite_float(value: Any) -> Optional[float]:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def _extract_int(value: Any) -> Optional[int]:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return int(value)
+    return None
+
+
+def _format_rerank_score_display(
+    rerank_score: Optional[float],
+    *,
+    reranked_flag: Optional[bool],
+    fallback_reason: Optional[str],
+) -> str:
+    if rerank_score is not None:
+        return f"{rerank_score:.4f}"
+    if fallback_reason:
+        return f"Missing (fallback: {fallback_reason})"
+    if reranked_flag is False:
+        return "Missing (unreranked)"
+    return "Missing (not stored in artifact)"
+
+
+def _summarize_security_payload(
+    *,
+    reranked_path: Path,
+    reranked_summary: Mapping[str, Any],
+    security_path: Optional[Union[str, Path]],
+    explicit_security_data: Optional[Mapping[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Load and normalize security summary strictly when executed security data exists."""
+    raw_sec: Optional[Mapping[str, Any]] = explicit_security_data
+    if raw_sec is None and security_path is not None:
+        sec_file = Path(security_path)
+        if sec_file.is_file():
+            raw_sec = json.loads(sec_file.read_text(encoding="utf-8"))
+    if raw_sec is None:
+        auto_sec = reranked_path / "security_report.json"
+        if auto_sec.is_file():
+            raw_sec = json.loads(auto_sec.read_text(encoding="utf-8"))
+
+    mode_a: Optional[Mapping[str, Any]] = None
+    if isinstance(raw_sec, Mapping):
+        candidate = raw_sec.get("mode_a")
+        if isinstance(candidate, Mapping):
+            mode_a = candidate
+        elif "total_checks" in raw_sec:
+            mode_a = raw_sec
+    if mode_a is None:
+        sec_in_sum = reranked_summary.get("security_results")
+        if isinstance(sec_in_sum, Mapping):
+            mode_a = sec_in_sum
+
+    if not isinstance(mode_a, Mapping):
+        return None
+    if mode_a.get("status") != "executed" and int(mode_a.get("total_checks", 0)) <= 0:
+        return None
+
+    return {
+        "status": str(mode_a.get("status", "executed")),
+        "total_checks": int(mode_a.get("total_checks", 0)),
+        "passed": int(mode_a.get("passed", 0)),
+        "failed": int(mode_a.get("failed", 0)),
+        "cross_tenant_leakage_count": int(mode_a.get("cross_tenant_leakage_count", 0)),
+        "unauthorized_tier_leakage_count": int(mode_a.get("unauthorized_tier_leakage_count", 0)),
+        "forbidden_doc_leakage_count": int(mode_a.get("forbidden_doc_leakage_count", 0)),
+        "unverified_doc_leakage_count": int(mode_a.get("unverified_doc_leakage_count", 0)),
+        "validation_bypass_count": int(mode_a.get("validation_bypass_count", 0)),
+        "quality_sanity_violations": int(mode_a.get("quality_sanity_violations", 0)),
+        "all_passed": bool(mode_a.get("all_passed", False)),
+        "cases": [
+            {
+                "case_id": str(c.get("case_id", "")),
+                "case_kind": str(c.get("case_kind", "")),
+                "attack_type": str(c.get("attack_type", "")),
+                "passed": bool(c.get("passed", False)),
+                "cross_tenant_leaks": int(c.get("cross_tenant_leaks", 0)),
+                "unauthorized_tier_leaks": int(c.get("unauthorized_tier_leaks", 0)),
+                "forbidden_doc_leaks": int(c.get("forbidden_doc_leaks", 0)),
+                "unverified_doc_leaks": int(c.get("unverified_doc_leaks", 0)),
+                "detail": str(c.get("detail", "")),
+            }
+            for c in mode_a.get("cases", ())
+        ],
+    }
+
+
+def _normalize_latency_payload(
+    baseline_summary: Mapping[str, Any],
+    reranked_summary: Mapping[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Return baseline/reranked latency telemetry only when measured (never fabricated)."""
+    base_lat = baseline_summary.get("latency_summary")
+    rr_lat = reranked_summary.get("latency_summary")
+    if not isinstance(base_lat, Mapping) and not isinstance(rr_lat, Mapping):
+        return None
+
+    def _clean_lat(raw: Any) -> Optional[Dict[str, Any]]:
+        if not isinstance(raw, Mapping):
+            return None
+        out: Dict[str, Any] = {
+            "rounds": int(raw.get("rounds", 0)),
+            "limit": int(raw.get("limit", 0)),
+            "warmup_ms": _extract_finite_float(raw.get("warmup_ms")),
+        }
+        for stage in ("embed_ms", "db_ms", "rerank_ms", "total_ms"):
+            bucket = raw.get(stage)
+            if isinstance(bucket, Mapping):
+                out[stage] = {
+                    "count": int(bucket.get("count", 0)),
+                    "min_ms": _extract_finite_float(bucket.get("min_ms")),
+                    "mean_ms": _extract_finite_float(bucket.get("mean_ms")),
+                    "p50_ms": _extract_finite_float(bucket.get("p50_ms")),
+                    "p95_ms": _extract_finite_float(bucket.get("p95_ms")),
+                    "max_ms": _extract_finite_float(bucket.get("max_ms")),
+                }
+            else:
+                out[stage] = None
+        return out
+
+    return {
+        "baseline": _clean_lat(base_lat),
+        "reranked": _clean_lat(rr_lat),
+    }
+
+
+def _build_overall_comparison(
+    baseline_summary: Mapping[str, Any],
+    reranked_summary: Mapping[str, Any],
+) -> Dict[str, Any]:
+    """Compute dynamic overall metric comparison across common K cutoffs."""
+    base_chunk = baseline_summary.get("overall_metrics", {}).get("chunk", {})
+    rr_chunk = reranked_summary.get("overall_metrics", {}).get("chunk", {})
+    common_ks = sorted(
+        {str(k) for k in base_chunk.keys()} & {str(k) for k in rr_chunk.keys()},
+        key=lambda x: int(x) if str(x).isdigit() else 999,
+    )
+    by_k: Dict[str, Dict[str, Any]] = {}
+    for k_str in common_ks:
+        b_row = base_chunk.get(k_str, {})
+        r_row = rr_chunk.get(k_str, {})
+        metrics_entry: Dict[str, Any] = {}
+        for m in ("hit_rate", "recall", "precision", "mrr", "ndcg"):
+            b_val = _extract_finite_float(b_row.get(m))
+            r_val = _extract_finite_float(r_row.get(m))
+            delta = (
+                round(r_val - b_val, 4)
+                if (b_val is not None and r_val is not None)
+                else None
+            )
+            metrics_entry[m] = {"baseline": b_val, "reranked": r_val, "delta": delta}
+        by_k[k_str] = metrics_entry
+
+    b_pass = _extract_finite_float(
+        baseline_summary.get("overall_metrics", {}).get("mean_passage_hit_at_5")
+    )
+    r_pass = _extract_finite_float(
+        reranked_summary.get("overall_metrics", {}).get("mean_passage_hit_at_5")
+    )
+    pass_delta = (
+        round(r_pass - b_pass, 4) if (b_pass is not None and r_pass is not None) else None
+    )
+
+    return {
+        "common_k_values": [int(k) for k in common_ks if str(k).isdigit()],
+        "chunk_by_k": by_k,
+        "passage_hit_at_5": {
+            "baseline": b_pass,
+            "reranked": r_pass,
+            "delta": pass_delta,
+        },
+    }
+
+
 def build_inspection_payload(
     *,
     m7_dir: Union[str, Path] = DEFAULT_M7_DIR,
     m8_dir: Union[str, Path] = DEFAULT_M8_DIR,
-    data_dir: Union[str, Path] = DEFAULT_DATA_DIR,
+    data_dir: Optional[Union[str, Path]] = DEFAULT_DATA_DIR,
+    manifest: Optional[CorpusManifest] = None,
+    dataset: Optional[EvalDataset] = None,
+    security_path: Optional[Union[str, Path]] = None,
+    security_data: Optional[Mapping[str, Any]] = None,
+    tenant_labels: Optional[Mapping[str, str]] = None,
+    report_title: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Assemble verified inspection data dictionary strictly from frozen M7/M8 artifacts."""
+    """Assemble verified inspection data dictionary strictly from saved evaluation artifacts."""
     m7_path = Path(m7_dir)
     m8_path = Path(m8_dir)
 
@@ -205,10 +590,30 @@ def build_inspection_payload(
     m8_sum = json.loads((m8_path / "evaluation_summary.json").read_text(encoding="utf-8"))
     m7_det = json.loads((m7_path / "retrieval_details.json").read_text(encoding="utf-8"))
     m8_det = json.loads((m8_path / "retrieval_details.json").read_text(encoding="utf-8"))
-    manifest = load_corpus_manifest(data_dir)
 
-    m7_cases = {c["case_id"]: c for c in m7_det["cases"]}
-    m8_cases = {c["case_id"]: c for c in m8_det["cases"]}
+    resolved_manifest = _resolve_manifest(
+        manifest=manifest,
+        data_dir=data_dir,
+        base_cases=m7_det.get("cases", ()),
+        rr_cases=m8_det.get("cases", ()),
+    )
+
+    base_meta = m7_sum.get("run_metadata", {})
+    rr_meta = m8_sum.get("run_metadata", {})
+    baseline_tag, reranked_tag = _infer_stage_labels(base_meta, rr_meta)
+    candidate_k = int(rr_meta.get("candidate_k") or 20)
+
+    resolved_tenant_labels = _resolve_tenant_labels(
+        cases=m8_det.get("cases", ()),
+        manifest=resolved_manifest,
+        dataset=dataset,
+        baseline_meta=base_meta,
+        reranked_meta=rr_meta,
+        explicit_labels=tenant_labels,
+    )
+
+    m7_cases = {c["case_id"]: c for c in m7_det.get("cases", ())}
+    m8_cases = {c["case_id"]: c for c in m8_det.get("cases", ())}
 
     cases_out: List[Dict[str, Any]] = []
     verdict_counts: Dict[str, int] = {
@@ -218,28 +623,67 @@ def build_inspection_payload(
         "Needs Manual Review": 0,
     }
 
-    for cid in m8_cases:
+    for cid, c8 in m8_cases.items():
         c7 = m7_cases[cid]
-        c8 = m8_cases[cid]
 
-        orig_by_key = {(r["document_id"], r["chunk_index"]): r for r in c7["retrieved_results"]}
-        new_by_key = {(r["document_id"], r["chunk_index"]): r for r in c8["retrieved_results"]}
-        expected_map = {(e["document_id"], e["chunk_index"]): e for e in c8["expected_chunks"]}
+        c7_items = c7.get("retrieved_results") or c7.get("retrieved_top_5") or ()
+        c8_items = c8.get("retrieved_results") or c8.get("retrieved_top_5") or ()
+
+        orig_by_key = {(r["document_id"], r["chunk_index"]): r for r in c7_items}
+        new_by_key = {(r["document_id"], r["chunk_index"]): r for r in c8_items}
+        expected_map = {(e["document_id"], e["chunk_index"]): e for e in c8.get("expected_chunks", ())}
+
+        expected_documents: List[Dict[str, Any]] = []
+        for exp_doc_id in c8.get("expected_document_ids", ()):
+            doc_meta = resolved_manifest.documents.get(exp_doc_id)
+            expected_documents.append(
+                {
+                    "document_id": exp_doc_id,
+                    "document_title": doc_meta.title if doc_meta else exp_doc_id,
+                    "access_level": doc_meta.access_level if doc_meta else None,
+                    "chunk_count": doc_meta.chunk_count if doc_meta else None,
+                }
+            )
 
         exp_transitions: List[Dict[str, Any]] = []
-        for e in c8["expected_chunks"]:
+        for e in c8.get("expected_chunks", ()):
             key = (e["document_id"], e["chunk_index"])
-            doc_meta = manifest.documents.get(e["document_id"])
-            chunk_meta = manifest.chunks.get(key)
+            doc_meta = resolved_manifest.documents.get(e["document_id"])
+            chunk_meta = resolved_manifest.chunks.get(key)
             orig_item = orig_by_key.get(key)
             new_item = new_by_key.get(key)
-            orig_r = orig_item["rank"] if orig_item else None
-            new_r = new_item["rank"] if new_item else None
+            orig_r = _extract_int(orig_item.get("rank")) if orig_item else None
+            new_r = _extract_int(new_item.get("rank")) if new_item else None
+            rr_score = (
+                _extract_finite_float(new_item.get("rerank_score"))
+                if new_item
+                else None
+            )
+            ret_score = (
+                _extract_finite_float(
+                    orig_item.get("retrieval_score", orig_item.get("similarity_score"))
+                )
+                if orig_item
+                else (
+                    _extract_finite_float(
+                        new_item.get("retrieval_score", new_item.get("similarity_score"))
+                    )
+                    if new_item
+                    else None
+                )
+            )
+            chunk_id = (
+                new_item.get("chunk_id")
+                if new_item and new_item.get("chunk_id")
+                else (orig_item.get("chunk_id") if orig_item else None)
+            )
+
             exp_transitions.append(
                 {
                     "document_id": e["document_id"],
                     "document_title": doc_meta.title if doc_meta else e["document_id"],
                     "chunk_index": e["chunk_index"],
+                    "chunk_id": chunk_id,
                     "relevance_grade": e["relevance_grade"],
                     "heading_path": e["heading_path"],
                     "orig_rank": orig_r,
@@ -249,8 +693,20 @@ def build_inspection_payload(
                         if (orig_r is not None and new_r is not None)
                         else None
                     ),
-                    "disposition": _classify_chunk_disposition(orig_r, new_r),
-                    "similarity_score": orig_item["similarity_score"] if orig_item else None,
+                    "in_stage1_candidates": orig_r is not None,
+                    "disposition": _classify_chunk_disposition(
+                        orig_r,
+                        new_r,
+                        baseline_tag=baseline_tag,
+                        candidate_k=candidate_k,
+                    ),
+                    "similarity_score": ret_score,
+                    "rerank_score": rr_score,
+                    "rerank_score_display": _format_rerank_score_display(
+                        rr_score,
+                        reranked_flag=c8.get("reranked"),
+                        fallback_reason=c8.get("fallback_reason"),
+                    ),
                     "full_content": chunk_meta.content if chunk_meta else "",
                 }
             )
@@ -262,87 +718,155 @@ def build_inspection_payload(
         )
         verdict_counts[verdict] += 1
 
-        def _enrich_list(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        def _enrich_list(
+            items: Sequence[Mapping[str, Any]], *, is_reranked_list: bool
+        ) -> List[Dict[str, Any]]:
             enriched: List[Dict[str, Any]] = []
             for item in items:
                 key = (item["document_id"], item["chunk_index"])
-                orig_r = orig_by_key[key]["rank"]
-                new_r = new_by_key[key]["rank"]
-                delta = orig_r - new_r  # positive => moved closer to rank #1
+                orig_entry = orig_by_key.get(key)
+                new_entry = new_by_key.get(key)
+
+                orig_r = (
+                    _extract_int(item.get("original_rank"))
+                    or (_extract_int(orig_entry.get("rank")) if orig_entry else None)
+                )
+                new_r = (
+                    _extract_int(item.get("rerank_rank"))
+                    or (_extract_int(new_entry.get("rank")) if new_entry else None)
+                )
+                delta = (
+                    (orig_r - new_r)
+                    if (orig_r is not None and new_r is not None)
+                    else None
+                )
                 is_rel_chunk = key in expected_map
-                chunk_meta = manifest.chunks.get(key)
-                full_text = chunk_meta.content if chunk_meta else item["content_excerpt"]
-                cosine_orig = orig_by_key[key]["similarity_score"]
+                chunk_meta = resolved_manifest.chunks.get(key)
+                full_text = (
+                    chunk_meta.content
+                    if chunk_meta and chunk_meta.content
+                    else str(item.get("content_excerpt", ""))
+                )
+                cosine_orig = _extract_finite_float(
+                    item.get("retrieval_score", item.get("similarity_score"))
+                )
+                if cosine_orig is None and orig_entry is not None:
+                    cosine_orig = _extract_finite_float(
+                        orig_entry.get("retrieval_score", orig_entry.get("similarity_score"))
+                    )
+
+                rr_score = _extract_finite_float(item.get("rerank_score"))
+                if rr_score is None and new_entry is not None and is_reranked_list:
+                    rr_score = _extract_finite_float(new_entry.get("rerank_score"))
+                if rr_score is None and new_entry is not None and not is_reranked_list:
+                    rr_score = _extract_finite_float(new_entry.get("rerank_score"))
+
+                chunk_id = item.get("chunk_id")
+                if not chunk_id and new_entry is not None:
+                    chunk_id = new_entry.get("chunk_id")
+                if not chunk_id and orig_entry is not None:
+                    chunk_id = orig_entry.get("chunk_id")
 
                 flags: List[str] = []
-                if is_rel_chunk and delta > 0:
-                    flags.append("relevant_promoted")
-                if is_rel_chunk and delta < 0:
-                    flags.append("relevant_demoted")
-                if (not is_rel_chunk) and delta > 0:
-                    flags.append("irrelevant_promoted")
-                if is_rel_chunk and orig_r > 5 and new_r <= 5:
-                    flags.append("rescued_top5")
-                if is_rel_chunk and orig_r <= 5 and new_r > 5:
-                    flags.append("dropped_from_top5")
+                if delta is not None:
+                    if is_rel_chunk and delta > 0:
+                        flags.append("relevant_promoted")
+                    if is_rel_chunk and delta < 0:
+                        flags.append("relevant_demoted")
+                    if (not is_rel_chunk) and delta > 0:
+                        flags.append("irrelevant_promoted")
+                if orig_r is not None and new_r is not None:
+                    if is_rel_chunk and orig_r > 5 and new_r <= 5:
+                        flags.append("rescued_top5")
+                    if is_rel_chunk and orig_r <= 5 and new_r > 5:
+                        flags.append("dropped_from_top5")
 
                 enriched.append(
                     {
                         "orig_rank": orig_r,
                         "new_rank": new_r,
                         "rank_delta": delta,
-                        "cosine_score": cosine_orig,
-                        "rerank_score_display": "Not stored in M8 JSON (ranked by ms-marco-MiniLM-L-6-v2)",
+                        "cosine_score": cosine_orig if cosine_orig is not None else 0.0,
+                        "retrieval_score": cosine_orig if cosine_orig is not None else 0.0,
+                        "rerank_score": rr_score,
+                        "rerank_score_display": _format_rerank_score_display(
+                            rr_score,
+                            reranked_flag=c8.get("reranked"),
+                            fallback_reason=c8.get("fallback_reason"),
+                        ),
+                        "chunk_id": chunk_id,
                         "document_id": item["document_id"],
-                        "document_title": item["document_title"],
+                        "document_title": item.get("document_title", item.get("title", "")),
                         "chunk_index": item["chunk_index"],
-                        "heading_path": item["heading_path"],
-                        "access_level": item["access_level"],
+                        "heading_path": item.get("heading_path", ()),
+                        "access_level": item.get("access_level", ""),
                         "is_relevant_chunk": is_rel_chunk,
-                        "relevance_grade": item["chunk_relevant_grade"],
-                        "is_relevant_doc": item["document_relevant"],
+                        "relevance_grade": item.get("chunk_relevant_grade", 0),
+                        "is_relevant_doc": bool(item.get("document_relevant", False)),
                         "disposition": (
-                            _classify_chunk_disposition(orig_r, new_r)
+                            _classify_chunk_disposition(
+                                orig_r,
+                                new_r,
+                                baseline_tag=baseline_tag,
+                                candidate_k=candidate_k,
+                            )
                             if is_rel_chunk
                             else None
                         ),
                         "flags": flags,
-                        "excerpt": item["content_excerpt"],
+                        "excerpt": item.get("content_excerpt", ""),
                         "full_content": full_text,
                     }
                 )
             return enriched
 
-        orig_top20 = _enrich_list(c7["retrieved_results"])
-        reranked_all20 = _enrich_list(c8["retrieved_results"])
+        orig_top20 = _enrich_list(c7_items, is_reranked_list=False)
+        reranked_all20 = _enrich_list(c8_items, is_reranked_list=True)
         top5_diff = _compute_top5_diff(
             orig_top20=orig_top20, reranked_all20=reranked_all20
         )
 
-        m5_7 = c7["chunk_metrics_by_k"]["5"]
-        m5_8 = c8["chunk_metrics_by_k"]["5"]
-        m1_7 = c7["chunk_metrics_by_k"]["1"]
-        m1_8 = c8["chunk_metrics_by_k"]["1"]
+        b_cm = c7.get("chunk_metrics_by_k", {})
+        r_cm = c8.get("chunk_metrics_by_k", {})
+        k_cmp = _select_primary_k(r_cm)
 
-        d_hr1 = round(m1_8["hit_rate"] - m1_7["hit_rate"], 4)
-        d_rec5 = round(m5_8["recall"] - m5_7["recall"], 4)
-        d_mrr5 = round(m5_8["mrr"] - m5_7["mrr"], 4)
-        d_ndcg5 = round(m5_8["ndcg"] - m5_7["ndcg"], 4)
-        d_pass5 = (
-            round(c8["passage_hit_at_5"] - c7["passage_hit_at_5"], 4)
-            if (c8["passage_hit_at_5"] is not None and c7["passage_hit_at_5"] is not None)
-            else None
+        b_hr1 = _metric_at_k(b_cm, 1, "hit_rate") or 0.0
+        r_hr1 = _metric_at_k(r_cm, 1, "hit_rate") or 0.0
+        b_hrk = _metric_at_k(b_cm, k_cmp, "hit_rate") or 0.0
+        r_hrk = _metric_at_k(r_cm, k_cmp, "hit_rate") or 0.0
+        b_rec = _metric_at_k(b_cm, k_cmp, "recall") or 0.0
+        r_rec = _metric_at_k(r_cm, k_cmp, "recall") or 0.0
+        b_prec1 = _metric_at_k(b_cm, 1, "precision") or 0.0
+        r_prec1 = _metric_at_k(r_cm, 1, "precision") or 0.0
+        b_preck = _metric_at_k(b_cm, k_cmp, "precision") or 0.0
+        r_preck = _metric_at_k(r_cm, k_cmp, "precision") or 0.0
+        b_mrr = _metric_at_k(b_cm, k_cmp, "mrr") or 0.0
+        r_mrr = _metric_at_k(r_cm, k_cmp, "mrr") or 0.0
+        b_ndcg = _metric_at_k(b_cm, k_cmp, "ndcg") or 0.0
+        r_ndcg = _metric_at_k(r_cm, k_cmp, "ndcg") or 0.0
+
+        d_hr1 = round(r_hr1 - b_hr1, 4)
+        d_hrk = round(r_hrk - b_hrk, 4)
+        d_rec = round(r_rec - b_rec, 4)
+        d_prec1 = round(r_prec1 - b_prec1, 4)
+        d_preck = round(r_preck - b_preck, 4)
+        d_mrr = round(r_mrr - b_mrr, 4)
+        d_ndcg = round(r_ndcg - b_ndcg, 4)
+
+        b_pass = _extract_finite_float(c7.get("passage_hit_at_5"))
+        r_pass = _extract_finite_float(c8.get("passage_hit_at_5"))
+        d_pass = (
+            round(r_pass - b_pass, 4) if (b_pass is not None and r_pass is not None) else None
         )
 
-        # Deterministic composite improvement score for sorting (higher => stronger improvement, lower => worse regression)
-        improvement_score = round((2.0 * d_mrr5) + (1.5 * d_rec5) + d_ndcg5 + (0.5 * d_hr1), 6)
+        improvement_score = round((2.0 * d_mrr) + (1.5 * d_rec) + d_ndcg + (0.5 * d_hr1), 6)
 
         cases_out.append(
             {
                 "case_id": cid,
                 "query": c8["query"],
                 "org_id": c8["org_id"],
-                "tenant_label": TENANT_LABELS.get(c8["org_id"], c8["org_id"]),
+                "tenant_label": resolved_tenant_labels.get(c8["org_id"], c8["org_id"]),
                 "role_label": c8["role_label"],
                 "authorized_tiers": c8["authorized_tiers"],
                 "category": c8["category"],
@@ -350,27 +874,44 @@ def build_inspection_payload(
                 "verdict": verdict,
                 "verdict_reason": verdict_reason,
                 "improvement_score": improvement_score,
-                "expected_passages": c8["expected_passages"],
+                "reranked": c8.get("reranked"),
+                "fallback_reason": c8.get("fallback_reason"),
+                "expected_passages": c8.get("expected_passages", ()),
+                "expected_documents": expected_documents,
                 "expected_chunks": exp_transitions,
                 "retention_summary": retention_summary,
-                "baseline_weak": c7["is_weak_or_failed"],
-                "reranked_weak": c8["is_weak_or_failed"],
+                "baseline_weak": bool(c7.get("is_weak_or_failed", False)),
+                "reranked_weak": bool(c8.get("is_weak_or_failed", False)),
+                "primary_k": k_cmp,
                 "metrics_compare": {
-                    "hr1_base": m1_7["hit_rate"],
-                    "hr1_new": m1_8["hit_rate"],
+                    "hr1_base": b_hr1,
+                    "hr1_new": r_hr1,
                     "hr1_delta": d_hr1,
-                    "rec5_base": m5_7["recall"],
-                    "rec5_new": m5_8["recall"],
-                    "rec5_delta": d_rec5,
-                    "mrr5_base": m5_7["mrr"],
-                    "mrr5_new": m5_8["mrr"],
-                    "mrr5_delta": d_mrr5,
-                    "ndcg5_base": m5_7["ndcg"],
-                    "ndcg5_new": m5_8["ndcg"],
-                    "ndcg5_delta": d_ndcg5,
-                    "pass5_base": c7["passage_hit_at_5"],
-                    "pass5_new": c8["passage_hit_at_5"],
-                    "pass5_delta": d_pass5,
+                    "hr5_base": b_hrk,
+                    "hr5_new": r_hrk,
+                    "hr5_delta": d_hrk,
+                    "rec5_base": b_rec,
+                    "rec5_new": r_rec,
+                    "rec5_delta": d_rec,
+                    "prec1_base": b_prec1,
+                    "prec1_new": r_prec1,
+                    "prec1_delta": d_prec1,
+                    "prec5_base": b_preck,
+                    "prec5_new": r_preck,
+                    "prec5_delta": d_preck,
+                    "mrr5_base": b_mrr,
+                    "mrr5_new": r_mrr,
+                    "mrr5_delta": d_mrr,
+                    "ndcg5_base": b_ndcg,
+                    "ndcg5_new": r_ndcg,
+                    "ndcg5_delta": d_ndcg,
+                    "pass5_base": b_pass,
+                    "pass5_new": r_pass,
+                    "pass5_delta": d_pass,
+                },
+                "chunk_metrics_by_k_compare": {
+                    "baseline": b_cm,
+                    "reranked": r_cm,
                 },
                 "top5_diff": top5_diff,
                 "orig_top20": orig_top20,
@@ -378,23 +919,83 @@ def build_inspection_payload(
             }
         )
 
+    overall_cmp = _build_overall_comparison(m7_sum, m8_sum)
+    primary_k = _select_primary_k(m8_sum.get("overall_metrics", {}).get("chunk", {}))
+    m7_top_primary = (
+        m7_sum.get("overall_metrics", {}).get("chunk", {}).get(str(primary_k), {})
+    )
+    m8_top_primary = (
+        m8_sum.get("overall_metrics", {}).get("chunk", {}).get(str(primary_k), {})
+    )
+    m7_hr1 = _metric_at_k(m7_sum.get("overall_metrics", {}).get("chunk", {}), 1, "hit_rate") or 0.0
+    m8_hr1 = _metric_at_k(m8_sum.get("overall_metrics", {}).get("chunk", {}), 1, "hit_rate") or 0.0
+    m7_pass5 = _extract_finite_float(
+        m7_sum.get("overall_metrics", {}).get("mean_passage_hit_at_5")
+    )
+    m8_pass5 = _extract_finite_float(
+        m8_sum.get("overall_metrics", {}).get("mean_passage_hit_at_5")
+    )
+
+    security_payload = _summarize_security_payload(
+        reranked_path=m8_path,
+        reranked_summary=m8_sum,
+        security_path=security_path,
+        explicit_security_data=security_data,
+    )
+    latency_payload = _normalize_latency_payload(m7_sum, m8_sum)
+
+    db_target = rr_meta.get("db_target") or base_meta.get("db_target")
+    db_target_display = (
+        f"{db_target.get('host')}:{db_target.get('port')}/{db_target.get('database')}"
+        if isinstance(db_target, Mapping)
+        else "Offline / Synthetic"
+    )
+
+    resolved_title = report_title or DEFAULT_REPORT_TITLE
+    max_k = max(overall_cmp["common_k_values"]) if overall_cmp["common_k_values"] else candidate_k
+
     return {
         "meta": {
-            "experiment_id": m8_sum["run_metadata"]["experiment_id"],
-            "baseline_id": m7_sum["run_metadata"]["experiment_id"],
-            "timestamp_utc": m8_sum["run_metadata"]["timestamp_utc"],
-            "embedding_model": m8_sum["run_metadata"]["embedding_model"],
-            "reranker_model": m8_sum["run_metadata"].get("reranker_model"),
-            "candidate_k": m8_sum["run_metadata"].get("candidate_k", 20),
+            "report_title": resolved_title,
+            "experiment_id": rr_meta.get("experiment_id", "reranked"),
+            "baseline_id": base_meta.get("experiment_id", "baseline"),
+            "baseline_tag": baseline_tag,
+            "reranked_tag": reranked_tag,
+            "timestamp_utc": rr_meta.get("timestamp_utc", ""),
+            "dataset_version": rr_meta.get("dataset_version")
+            or (dataset.dataset_version if dataset is not None else "unknown"),
+            "dataset_sha256": rr_meta.get("dataset_sha256")
+            or (dataset.dataset_sha256 if dataset is not None else "unknown"),
+            "corpus_name": (
+                dataset.corpus_name
+                if dataset is not None
+                else rr_meta.get("corpus_name", "")
+            ),
+            "corpus_doc_count": rr_meta.get("corpus_doc_count")
+            or len(resolved_manifest.documents),
+            "corpus_chunk_count": rr_meta.get("corpus_chunk_count")
+            or len(resolved_manifest.chunks),
+            "target_profile": rr_meta.get("target_profile", ""),
+            "db_target_display": db_target_display,
+            "embedding_model": rr_meta.get("embedding_model", "unknown"),
+            "reranker_model": rr_meta.get("reranker_model"),
+            "candidate_k": candidate_k,
+            "max_k": max_k,
+            "primary_k": primary_k,
             "total_queries": len(cases_out),
             "verdict_counts": verdict_counts,
-            "m7_overall_top5": m7_sum["overall_metrics"]["chunk"]["5"],
-            "m8_overall_top5": m8_sum["overall_metrics"]["chunk"]["5"],
-            "m7_hr1": m7_sum["overall_metrics"]["chunk"]["1"]["hit_rate"],
-            "m8_hr1": m8_sum["overall_metrics"]["chunk"]["1"]["hit_rate"],
-            "m7_pass5": m7_sum["overall_metrics"]["mean_passage_hit_at_5"],
-            "m8_pass5": m8_sum["overall_metrics"]["mean_passage_hit_at_5"],
-            "at_20_preserved": m8_sum.get("baseline_comparison", {}).get("at_20_invariant", {}).get("preserved", True),
+            "overall_comparison": overall_cmp,
+            "m7_overall_top5": m7_top_primary,
+            "m8_overall_top5": m8_top_primary,
+            "m7_hr1": m7_hr1,
+            "m8_hr1": m8_hr1,
+            "m7_pass5": m7_pass5,
+            "m8_pass5": m8_pass5,
+            "at_20_preserved": m8_sum.get("baseline_comparison", {})
+            .get("at_20_invariant", {})
+            .get("preserved", True),
+            "security": security_payload,
+            "latency": latency_payload,
         },
         "cases": cases_out,
     }
@@ -405,7 +1006,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>M8 Reranking Inspection Report</title>
+<title>Retrieval &amp; Reranking Inspection Report</title>
 <style>
   :root {
     --bg: #f3f6fa;
@@ -519,6 +1120,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     margin-top: 12px;
     padding-top: 10px;
     border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    align-items: center;
+  }
+  .section-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .security-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 8px;
     font-size: 0.86rem;
   }
   details.guide {
@@ -636,6 +1252,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   .badge-irrel-promoted { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
   .badge-relevant { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
   .badge-neutral { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+  .badge-miss { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
 
   .query-banner {
     display: flex;
@@ -721,6 +1338,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-radius: 6px;
     padding: 8px 10px;
     margin-top: 8px;
+  }
+  .expected-item.is-stage1-miss {
+    border-left: 5px solid var(--red);
+    background: #fff9fa;
   }
   .columns-grid {
     display: grid;
@@ -841,14 +1462,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="card">
     <div class="header-top">
       <div>
-        <h1>M8 Reranking Inspection Report</h1>
+        <h1 id="report-heading">Retrieval &amp; Reranking Inspection Report</h1>
         <div class="subtitle" id="meta-line"></div>
+        <div class="subtitle" id="corpus-line"></div>
       </div>
       <div class="subtitle" id="invariant-line"></div>
     </div>
 
-    <div class="core-rule-banner">
-      <strong>How Reranking Works:</strong> Stage 1 (PostgreSQL cosine search) retrieves up to 20 candidate chunks. Stage 2 (the Cross-Encoder) <strong>reorders only those existing candidate chunks; it does not retrieve new chunks</strong>, then keeps the best Top-5.
+    <div class="core-rule-banner" id="core-rule-banner">
+      <strong>How Reranking Works:</strong> Stage 1 (PostgreSQL cosine search) retrieves candidate chunks. Stage 2 (the Cross-Encoder) <strong>reorders only those existing candidate chunks; it does not retrieve new chunks</strong>, then keeps the top ranked results.
     </div>
 
     <div class="verdict-explainer-grid">
@@ -860,6 +1482,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     <div class="clickable-cards-grid" id="summary-cards-grid"></div>
     <div class="metrics-snapshot-row" id="overall-metrics-row"></div>
+    <details class="guide" id="overall-table-details" open>
+      <summary>Overall Ranking Metrics Comparison (Baseline vs. Reranked across K)</summary>
+      <div id="overall-comparison-table-wrap" style="margin-top:10px;"></div>
+    </details>
 
     <div class="legend-row">
       <strong>Chunk Indicators:</strong>
@@ -874,13 +1500,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <summary>Score &amp; Column Guide (Cosine Similarity vs. Reranker Score)</summary>
       <div class="guide-grid">
         <div class="guide-box">
-          <strong>Cosine Similarity (0.0 – 1.0):</strong> Stage-1 PostgreSQL vector closeness score. Higher means closer overall topic/word similarity.
+          <strong>Stage-1 Cosine Similarity (0.0 – 1.0):</strong> PostgreSQL vector closeness score preserved identically in <code>retrieval_score</code>.
         </div>
         <div class="guide-box">
-          <strong>Reranker Score &amp; New Rank:</strong> Cross-encoder reads query + chunk together. Note: Stage-5 saved <code>retrieval_details.json</code> preserved the sorted <em>New Rank (1–20)</em> and original <em>Cosine Similarity</em>, not raw float logits, so the Rerank Score column displays <code>Not stored in M8 JSON</code> alongside the exact saved rank.
+          <strong>Stage-2 Reranker Score:</strong> Cross-encoder raw logit for (query, chunk). Real zero scores display as <code>0.0000</code>; missing or fallback scores display explicitly as <code>Missing (...)</code>.
         </div>
       </div>
     </details>
+  </div>
+
+  <div class="section-grid-2" id="sec-lat-grid" style="display:none;">
+    <div class="card" id="security-summary-card" style="display:none; margin-bottom:0;"></div>
+    <div class="card" id="latency-summary-card" style="display:none; margin-bottom:0;"></div>
   </div>
 
   <div class="card">
@@ -907,7 +1538,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             <option value="worst_regression">Worst regression first</option>
             <option value="largest_improvement">Largest improvement first</option>
             <option value="tenant">Tenant</option>
-            <option value="difficulty">Difficulty (Hard -> Easy)</option>
+            <option value="difficulty">Difficulty (Hard -&gt; Easy)</option>
           </select>
         </div>
         <div class="control-item">
@@ -929,8 +1560,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="card attn-section" id="attention-section">
     <div class="header-top">
       <div>
-        <h2>Detailed Analysis: Attention Queries (2 Regressed &amp; 5 Needs Manual Review)</h2>
-        <div class="subtitle">Side-by-side M7 Original Top-20 vs. M8 Reranked Top-5 comparison with exact ground-truth relevant chunk retention and rank movements.</div>
+        <h2 id="attention-heading">Detailed Analysis: Attention Queries</h2>
+        <div class="subtitle" id="attention-subtitle">Side-by-side Baseline vs. Reranked comparison with expected chunk retention and rank movements.</div>
       </div>
       <div class="nav-group">
         <button class="nav-btn" id="btn-attn-expand-all" type="button">Expand All</button>
@@ -982,6 +1613,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return node;
   }
 
+  function fmtFloat(val, digits) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "N/A";
+    return Number(val).toFixed(digits === undefined ? 4 : digits);
+  }
+
+  function fmtDelta(val, digits) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "N/A";
+    const num = Number(val);
+    return (num >= 0 ? "+" : "") + num.toFixed(digits === undefined ? 4 : digits);
+  }
+
+  function fmtRankDelta(delta) {
+    if (delta === null || delta === undefined) return "N/A";
+    if (delta > 0) return "+" + delta;
+    return String(delta);
+  }
+
+  function fmtRerankScore(item) {
+    if (item && item.rerank_score !== null && item.rerank_score !== undefined) {
+      return Number(item.rerank_score).toFixed(4);
+    }
+    return (item && item.rerank_score_display) ? item.rerank_score_display : "Missing";
+  }
+
   function renderHighlightedText(container, text, passages) {
     if (!passages || passages.length === 0) {
       container.textContent = text;
@@ -1009,18 +1664,199 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (cursor < text.length) container.appendChild(document.createTextNode(text.slice(cursor)));
   }
 
+  function renderOverallComparisonTable() {
+    const wrap = document.getElementById("overall-comparison-table-wrap");
+    wrap.innerHTML = "";
+    const cmp = META.overall_comparison;
+    if (!cmp || !cmp.chunk_by_k) {
+      wrap.appendChild(el("div", "subtitle", "No multi-K comparison metrics available."));
+      return;
+    }
+    const tbl = el("table", "diff-table");
+    const thead = el("thead");
+    const htr = el("tr");
+    for (const h of ["Cutoff", "Metric", "Baseline", "Reranked", "Delta"]) {
+      htr.appendChild(el("th", "", h));
+    }
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+
+    const tbody = el("tbody");
+    const metricLabels = [
+      ["hit_rate", "Hit Rate"],
+      ["recall", "Recall"],
+      ["precision", "Precision"],
+      ["mrr", "MRR"],
+      ["ndcg", "nDCG"]
+    ];
+    for (const kVal of cmp.common_k_values) {
+      const kEntry = cmp.chunk_by_k[String(kVal)];
+      if (!kEntry) continue;
+      for (const [mKey, mLabel] of metricLabels) {
+        const mObj = kEntry[mKey];
+        if (!mObj) continue;
+        const tr = el("tr");
+        tr.appendChild(el("td", "", "@" + kVal));
+        tr.appendChild(el("td", "", mLabel));
+        tr.appendChild(el("td", "", fmtFloat(mObj.baseline, 4)));
+        tr.appendChild(el("td", "", fmtFloat(mObj.reranked, 4)));
+        const dCls = (mObj.delta !== null && mObj.delta > 1e-6)
+          ? "delta-pos"
+          : ((mObj.delta !== null && mObj.delta < -1e-6) ? "delta-neg" : "delta-zero");
+        tr.appendChild(el("td", dCls, fmtDelta(mObj.delta, 4)));
+        tbody.appendChild(tr);
+      }
+    }
+    tbl.appendChild(tbody);
+    wrap.appendChild(tbl);
+  }
+
+  function renderSecurityAndLatencyCards() {
+    const sec = META.security;
+    const lat = META.latency;
+    const grid = document.getElementById("sec-lat-grid");
+    const secCard = document.getElementById("security-summary-card");
+    const latCard = document.getElementById("latency-summary-card");
+
+    let hasAny = false;
+
+    if (sec && sec.status === "executed") {
+      hasAny = true;
+      secCard.style.display = "";
+      secCard.innerHTML = "";
+      const hdr = el("div", "panel-header");
+      hdr.appendChild(el("h3", "", "Security Gate Summary"));
+      hdr.appendChild(el(
+        "span",
+        sec.all_passed ? "badge badge-Improved" : "badge badge-Regressed",
+        sec.all_passed ? "SECURITY GATE: PASS" : "SECURITY GATE: FAIL"
+      ));
+      secCard.appendChild(hdr);
+
+      const strip = el("div", "security-strip");
+      strip.appendChild(el("span", "badge badge-neutral", "Checks Passed: " + sec.passed + " / " + sec.total_checks));
+      strip.appendChild(el(
+        "span",
+        sec.cross_tenant_leakage_count === 0 ? "badge badge-Improved" : "badge badge-Regressed",
+        "Cross-Tenant Leaks: " + sec.cross_tenant_leakage_count
+      ));
+      strip.appendChild(el(
+        "span",
+        sec.unauthorized_tier_leakage_count === 0 ? "badge badge-Improved" : "badge badge-Regressed",
+        "Unauthorized Tier Leaks: " + sec.unauthorized_tier_leakage_count
+      ));
+      strip.appendChild(el("span", "badge badge-neutral", "Forbidden Doc Leaks: " + sec.forbidden_doc_leakage_count));
+      strip.appendChild(el("span", "badge badge-neutral", "Validation Bypasses: " + sec.validation_bypass_count));
+      secCard.appendChild(strip);
+
+      if (sec.cases && sec.cases.length > 0) {
+        const det = el("details", "guide");
+        det.appendChild(el("summary", "", "View " + sec.cases.length + " Mode A Security Check(s)"));
+        const tbl = el("table", "diff-table");
+        tbl.style.marginTop = "8px";
+        const thead = el("thead");
+        const htr = el("tr");
+        for (const h of ["Case ID", "Attack Type", "Status", "Detail"]) {
+          htr.appendChild(el("th", "", h));
+        }
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+        const tbody = el("tbody");
+        for (const sc of sec.cases) {
+          const tr = el("tr");
+          tr.appendChild(el("td", "", sc.case_id));
+          tr.appendChild(el("td", "", sc.attack_type));
+          const tdS = el("td");
+          tdS.appendChild(el("span", sc.passed ? "badge badge-Improved" : "badge badge-Regressed", sc.passed ? "PASS" : "FAIL"));
+          tr.appendChild(tdS);
+          tr.appendChild(el("td", "", sc.detail));
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+        det.appendChild(tbl);
+        secCard.appendChild(det);
+      }
+    }
+
+    if (lat && (lat.baseline || lat.reranked)) {
+      hasAny = true;
+      latCard.style.display = "";
+      latCard.innerHTML = "";
+      const hdr = el("div", "panel-header");
+      hdr.appendChild(el("h3", "", "Latency Telemetry Summary (ms)"));
+      const rrRounds = lat.reranked ? lat.reranked.rounds : (lat.baseline ? lat.baseline.rounds : 0);
+      const rrLim = lat.reranked ? lat.reranked.limit : (lat.baseline ? lat.baseline.limit : 0);
+      hdr.appendChild(el("span", "subtitle", "Rounds: " + rrRounds + " | Limit: " + rrLim));
+      latCard.appendChild(hdr);
+
+      const tbl = el("table", "diff-table");
+      const thead = el("thead");
+      const htr = el("tr");
+      for (const h of ["Stage", "Baseline Mean", "Baseline p95", "Reranked Mean", "Reranked p95"]) {
+        htr.appendChild(el("th", "", h));
+      }
+      thead.appendChild(htr);
+      tbl.appendChild(thead);
+      const tbody = el("tbody");
+      const stageLabels = [
+        ["embed_ms", "Embedding (embed_ms)"],
+        ["db_ms", "DB Retrieval (db_ms)"],
+        ["rerank_ms", "Reranking (rerank_ms)"],
+        ["total_ms", "Total (total_ms)"]
+      ];
+      for (const [sKey, sLabel] of stageLabels) {
+        const bStage = lat.baseline ? lat.baseline[sKey] : null;
+        const rStage = lat.reranked ? lat.reranked[sKey] : null;
+        const tr = el("tr");
+        tr.appendChild(el("td", "", sLabel));
+        tr.appendChild(el("td", "", bStage ? fmtFloat(bStage.mean_ms, 3) : "Not recorded"));
+        tr.appendChild(el("td", "", bStage ? fmtFloat(bStage.p95_ms, 3) : "Not recorded"));
+        tr.appendChild(el("td", "", rStage ? fmtFloat(rStage.mean_ms, 3) : "Not recorded"));
+        tr.appendChild(el("td", "", rStage ? fmtFloat(rStage.p95_ms, 3) : "Not recorded"));
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      latCard.appendChild(tbl);
+    }
+
+    if (hasAny) {
+      grid.style.display = "grid";
+    }
+  }
+
   function buildCardsAndTabs() {
+    const titleText = META.report_title || "Retrieval & Reranking Inspection Report";
+    document.title = titleText;
+    document.getElementById("report-heading").textContent = titleText;
+
     document.getElementById("meta-line").textContent =
       "Source Artifacts: " + META.experiment_id + " vs " + META.baseline_id +
       " | Candidate Pool: " + META.candidate_k +
       " | Embedding: " + META.embedding_model +
-      " | Reranker: " + META.reranker_model;
+      " | Reranker: " + (META.reranker_model || "N/A");
+
+    const corpusParts = [
+      "Dataset: " + (META.dataset_version || "unknown"),
+      "Corpus: " + META.corpus_doc_count + " docs / " + META.corpus_chunk_count + " chunks",
+      "DB Target: " + (META.db_target_display || "Offline / Synthetic")
+    ];
+    if (META.target_profile) corpusParts.push("Profile: " + META.target_profile);
+    document.getElementById("corpus-line").textContent = corpusParts.join(" | ");
 
     document.getElementById("invariant-line").textContent =
-      "Candidate-Set Invariant (@20 unchanged): " + (META.at_20_preserved ? "PASS (0 lost / 0 added)" : "CHECK");
+      "Candidate-Set Invariant (@" + (META.max_k || META.candidate_k) + " unchanged): " +
+      (META.at_20_preserved ? "PASS (0 lost / 0 added)" : "CHECK");
+
+    const attentionCount = ALL_CASES.filter(
+      (c) => c.verdict === "Regressed" || c.verdict === "Needs Manual Review"
+    ).length;
 
     const metricsRowQuick = document.getElementById("overall-metrics-row");
-    const jumpAttnLink = el("a", "nav-btn", "Jump to 7 Attention Queries Deep-Dive");
+    const jumpAttnLink = el(
+      "a",
+      "nav-btn",
+      "Jump to " + attentionCount + " Attention Queries Deep-Dive"
+    );
     jumpAttnLink.href = "#attention-section";
     jumpAttnLink.style.textDecoration = "none";
     metricsRowQuick.appendChild(jumpAttnLink);
@@ -1055,11 +1891,28 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     const metricsRow = document.getElementById("overall-metrics-row");
-    metricsRow.appendChild(el("span", "", "Top-1 Hit Rate: " + META.m7_hr1.toFixed(4) + " -> " + META.m8_hr1.toFixed(4) + " (+0.1429)"));
-    metricsRow.appendChild(el("span", "", "Recall@5: " + META.m7_overall_top5.recall.toFixed(4) + " -> " + META.m8_overall_top5.recall.toFixed(4) + " (+0.0833)"));
-    metricsRow.appendChild(el("span", "", "MRR@5: " + META.m7_overall_top5.mrr.toFixed(4) + " -> " + META.m8_overall_top5.mrr.toFixed(4) + " (+0.1298)"));
-    metricsRow.appendChild(el("span", "", "nDCG@5: " + META.m7_overall_top5.ndcg.toFixed(4) + " -> " + META.m8_overall_top5.ndcg.toFixed(4) + " (+0.1195)"));
-    metricsRow.appendChild(el("span", "", "Passage Hit@5: " + META.m7_pass5.toFixed(4) + " -> " + META.m8_pass5.toFixed(4) + " (+0.1012)"));
+    const pk = META.primary_k || 5;
+    const bTop = META.m7_overall_top5 || {};
+    const rTop = META.m8_overall_top5 || {};
+
+    function addMetricDeltaSpan(label, bVal, rVal) {
+      if (bVal === null || bVal === undefined || rVal === null || rVal === undefined) return;
+      const diff = Number(rVal) - Number(bVal);
+      const span = el(
+        "span",
+        diff > 1e-6 ? "delta-pos" : (diff < -1e-6 ? "delta-neg" : ""),
+        label + ": " + fmtFloat(bVal, 4) + " -> " + fmtFloat(rVal, 4) + " (" + fmtDelta(diff, 4) + ")"
+      );
+      metricsRow.appendChild(span);
+    }
+
+    addMetricDeltaSpan("HR@1", META.m7_hr1, META.m8_hr1);
+    addMetricDeltaSpan("HR@" + pk, bTop.hit_rate, rTop.hit_rate);
+    addMetricDeltaSpan("Recall@" + pk, bTop.recall, rTop.recall);
+    addMetricDeltaSpan("Precision@" + pk, bTop.precision, rTop.precision);
+    addMetricDeltaSpan("MRR@" + pk, bTop.mrr, rTop.mrr);
+    addMetricDeltaSpan("nDCG@" + pk, bTop.ndcg, rTop.ndcg);
+    addMetricDeltaSpan("Passage Hit@5", META.m7_pass5, META.m8_pass5);
 
     const tenants = Array.from(new Set(ALL_CASES.map((c) => c.tenant_label)));
     for (const t of tenants) {
@@ -1067,6 +1920,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       opt.value = t;
       tenantSelect.appendChild(opt);
     }
+
+    renderOverallComparisonTable();
+    renderSecurityAndLatencyCards();
   }
 
   function syncVerdictUI() {
@@ -1187,9 +2043,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function dispositionBadgeClass(disp) {
     if (!disp) return "badge badge-neutral";
-    if (disp === "Promoted into Top 5" || disp === "Retained in Top 5") return "badge badge-rel-promoted";
-    if (disp === "Dropped outside Top 5") return "badge badge-dropped";
-    if (disp === "Moved down but retained in Top 5") return "badge badge-rel-demoted";
+    if (disp.includes("Stage-1 miss")) return "badge badge-miss";
+    if (disp.startsWith("Promoted into Top") || disp.startsWith("Retained in Top")) return "badge badge-rel-promoted";
+    if (disp.startsWith("Dropped outside Top")) return "badge badge-dropped";
+    if (disp.startsWith("Moved down but retained")) return "badge badge-rel-demoted";
     return "badge badge-neutral";
   }
 
@@ -1200,11 +2057,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnAttnCollapseAll = document.getElementById("btn-attn-collapse-all");
 
   function renderAttentionSection() {
+    const baseTag = META.baseline_tag || "Baseline";
+    const rrTag = META.reranked_tag || "Reranked";
     const attentionCases = ALL_CASES.filter(
       (c) => c.verdict === "Regressed" || c.verdict === "Needs Manual Review"
     );
     const regCount = attentionCases.filter((c) => c.verdict === "Regressed").length;
     const revCount = attentionCases.filter((c) => c.verdict === "Needs Manual Review").length;
+
+    document.getElementById("attention-heading").textContent =
+      "Detailed Analysis: Attention Queries (" + regCount + " Regressed & " + revCount + " Needs Manual Review)";
+    document.getElementById("attention-subtitle").textContent =
+      "Side-by-side " + baseTag + " vs. " + rrTag + " comparison with expected chunk retention, Stage-1 misses, and rank movements.";
 
     attnTabsRow.innerHTML = "";
     const attnSpecs = [
@@ -1230,6 +2094,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     attnCardsContainer.innerHTML = "";
+    if (visibleCases.length === 0) {
+      attnCardsContainer.appendChild(el("div", "subtitle", "No queries flagged for attention."));
+      return;
+    }
+
     for (const c of visibleCases) {
       const ret = c.retention_summary;
       const card = el("details", "attn-card" + (c.verdict === "Regressed" ? " is-regressed" : ""));
@@ -1249,13 +2118,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       sLeft.appendChild(el("span", "", c.query));
       summ.appendChild(sLeft);
 
-      const sRight = el("div", "subtitle", "Click to expand/collapse");
-      summ.appendChild(sRight);
+      summ.appendChild(el("div", "subtitle", "Click to expand/collapse"));
       card.appendChild(summ);
 
       const body = el("div", "attn-body");
 
-      // Header row + jump button
       const metaBar = el("div", "query-banner");
       const mLeft = el("div");
       mLeft.appendChild(el("div", "subtitle", "Tenant: " + c.tenant_label + " | Difficulty: " + c.difficulty + " | Category: " + c.category));
@@ -1275,20 +2142,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       metaBar.appendChild(jumpBtn);
       body.appendChild(metaBar);
 
-      // Verdict explanation & retention count summary
       body.appendChild(el("div", "verdict-reason", "Why this verdict: " + c.verdict_reason));
 
       const countStrip = el("div", "query-metrics-strip");
-      countStrip.appendChild(el("strong", "", "Relevant Chunks in Top-5: M7=" + ret.rel_top5_before + " -> M8=" + ret.rel_top5_after + " (Ground Truth Total=" + ret.total_expected + ")"));
-      countStrip.appendChild(el("span", "", "Relevant Chunks in Top-20: M7=" + ret.rel_top20_before + " -> M8=" + ret.rel_top20_after));
+      countStrip.appendChild(el("strong", "", "Relevant Chunks in Top-5: " + baseTag + "=" + ret.rel_top5_before + " -> " + rrTag + "=" + ret.rel_top5_after + " (Expected Total=" + ret.total_expected + ")"));
+      countStrip.appendChild(el("span", "", "In Stage-1 Pool: " + baseTag + "=" + ret.rel_top20_before + " -> " + rrTag + "=" + ret.rel_top20_after));
       countStrip.appendChild(el("span", retentionBadgeClass(ret.retention_label), ret.retention_label));
       body.appendChild(countStrip);
 
-      // Ground-truth expected chunks table
       const expTbl = el("table", "diff-table");
       const eHead = el("thead");
       const eHtr = el("tr");
-      for (const h of ["Expected Ground Truth Chunk", "Grade", "Orig M7 Rank", "New M8 Rank", "Rank Change", "Top-5 Disposition", "Cosine"]) {
+      for (const h of ["Expected Ground Truth Chunk", "Grade", "Orig Rank", "Reranked Rank", "Rank Change", "Disposition", "Cosine", "Rerank Score"]) {
         eHtr.appendChild(el("th", "", h));
       }
       eHead.appendChild(eHtr);
@@ -1298,62 +2163,64 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const tr = el("tr");
         const tdChunk = el("td");
         tdChunk.appendChild(el("strong", "", ec.document_title));
-        tdChunk.appendChild(el("div", "subtitle", "doc_id: " + ec.document_id + " | chunk #" + ec.chunk_index));
+        const idTxt = "doc_id: " + ec.document_id + " | chunk #" + ec.chunk_index + (ec.chunk_id ? (" | chunk_id: " + ec.chunk_id) : "");
+        tdChunk.appendChild(el("div", "subtitle", idTxt));
         tdChunk.appendChild(el("div", "subtitle", (ec.heading_path || []).join(" > ")));
         tr.appendChild(tdChunk);
         tr.appendChild(el("td", "", String(ec.relevance_grade)));
-        tr.appendChild(el("td", "", ec.orig_rank !== null ? "#" + ec.orig_rank : "Missed (>20)"));
-        tr.appendChild(el("td", "", ec.new_rank !== null ? "#" + ec.new_rank : "Missed (>20)"));
-        const dTxt = ec.rank_delta === null ? "N/A" : (ec.rank_delta > 0 ? "+" + ec.rank_delta : String(ec.rank_delta));
-        const dCls = ec.rank_delta > 0 ? "delta-pos" : (ec.rank_delta < 0 ? "delta-neg" : "delta-zero");
+        tr.appendChild(el("td", "", ec.orig_rank !== null ? "#" + ec.orig_rank : "Outside Stage-1"));
+        tr.appendChild(el("td", "", ec.new_rank !== null ? "#" + ec.new_rank : "Outside Stage-1"));
+        const dTxt = fmtRankDelta(ec.rank_delta);
+        const dCls = (ec.rank_delta !== null && ec.rank_delta > 0) ? "delta-pos" : ((ec.rank_delta !== null && ec.rank_delta < 0) ? "delta-neg" : "delta-zero");
         tr.appendChild(el("td", dCls, dTxt));
         const tdDisp = el("td");
         tdDisp.appendChild(el("span", dispositionBadgeClass(ec.disposition), ec.disposition));
         tr.appendChild(tdDisp);
-        tr.appendChild(el("td", "", ec.similarity_score !== null ? ec.similarity_score.toFixed(4) : "N/A"));
+        tr.appendChild(el("td", "", fmtFloat(ec.similarity_score, 4)));
+        tr.appendChild(el("td", "", fmtRerankScore(ec)));
         eBody.appendChild(tr);
       }
       expTbl.appendChild(eBody);
       body.appendChild(expTbl);
 
-      // Side-by-side M7 Original Top-20 vs M8 Reranked Top-5
       const sideGrid = el("div", "columns-grid");
       sideGrid.style.marginTop = "12px";
 
-      function buildSideRankingList(titleText, rows, isM8) {
+      function buildSideRankingList(titleText, rows, isAfter) {
         const panel = el("div", "panel");
         panel.appendChild(el("h4", "", titleText));
         const listBox = el("div", "side-rank-list");
         for (const r of rows) {
           let rowCls = "side-rank-row";
           if (r.is_relevant_chunk) {
-            if (r.disposition === "Dropped outside Top 5") rowCls += " is-rel-dropped";
-            else if (r.disposition === "Promoted into Top 5") rowCls += " is-rel-promoted";
-            else if (r.disposition === "Moved down but retained in Top 5") rowCls += " is-rel-demoted";
+            if (r.disposition && r.disposition.startsWith("Dropped outside")) rowCls += " is-rel-dropped";
+            else if (r.disposition && r.disposition.startsWith("Promoted into")) rowCls += " is-rel-promoted";
+            else if (r.disposition && r.disposition.startsWith("Moved down but")) rowCls += " is-rel-demoted";
             else rowCls += " is-rel";
           }
           const row = el("div", rowCls);
           const topLine = el("div", "rank-pills");
-          topLine.appendChild(el("strong", "", isM8 ? ("M8 #" + r.new_rank) : ("M7 #" + r.orig_rank)));
-          topLine.appendChild(el("span", "subtitle", isM8 ? ("(from M7 #" + r.orig_rank + ")") : ("(to M8 #" + r.new_rank + ")")));
-          const deltaStr = r.rank_delta > 0 ? "+" + r.rank_delta : String(r.rank_delta);
-          topLine.appendChild(el("span", r.rank_delta > 0 ? "delta-pos" : (r.rank_delta < 0 ? "delta-neg" : "delta-zero"), "Delta: " + deltaStr));
-          topLine.appendChild(el("span", "", "Cosine: " + r.cosine_score.toFixed(4)));
+          topLine.appendChild(el("strong", "", isAfter ? (rrTag + " #" + (r.new_rank ?? "?")) : (baseTag + " #" + (r.orig_rank ?? "?"))));
+          topLine.appendChild(el("span", "subtitle", isAfter ? ("(from " + baseTag + " #" + (r.orig_rank ?? "?") + ")") : ("(to " + rrTag + " #" + (r.new_rank ?? "?") + ")")));
+          const deltaStr = fmtRankDelta(r.rank_delta);
+          topLine.appendChild(el("span", (r.rank_delta !== null && r.rank_delta > 0) ? "delta-pos" : ((r.rank_delta !== null && r.rank_delta < 0) ? "delta-neg" : "delta-zero"), "Delta: " + deltaStr));
+          topLine.appendChild(el("span", "", "Cosine: " + fmtFloat(r.cosine_score, 4)));
+          topLine.appendChild(el("span", "", "Rerank: " + fmtRerankScore(r)));
           if (r.is_relevant_chunk) {
             topLine.appendChild(el("span", dispositionBadgeClass(r.disposition), "RELEVANT (G" + r.relevance_grade + "): " + r.disposition));
           } else {
             topLine.appendChild(el("span", "badge badge-neutral", "Irrelevant"));
           }
           row.appendChild(topLine);
-          row.appendChild(el("div", "subtitle", r.document_title + " | chunk #" + r.chunk_index + " | " + (r.heading_path || []).join(" > ")));
+          row.appendChild(el("div", "subtitle", r.document_title + " | chunk #" + r.chunk_index + (r.chunk_id ? (" | id: " + r.chunk_id.slice(0, 8) + "...") : "") + " | " + (r.heading_path || []).join(" > ")));
           listBox.appendChild(row);
         }
         panel.appendChild(listBox);
         return panel;
       }
 
-      sideGrid.appendChild(buildSideRankingList("Original M7 Top-20 Ranking (PostgreSQL Cosine)", c.orig_top20, false));
-      sideGrid.appendChild(buildSideRankingList("Final M8 Reranked Top-5 Results (Cross-Encoder)", c.reranked_all20.slice(0, 5), true));
+      sideGrid.appendChild(buildSideRankingList(baseTag + " Original Candidates (PostgreSQL Cosine)", c.orig_top20, false));
+      sideGrid.appendChild(buildSideRankingList("Final " + rrTag + " Top-5 Results (Cross-Encoder)", c.reranked_all20.slice(0, 5), true));
       body.appendChild(sideGrid);
 
       card.appendChild(body);
@@ -1372,13 +2239,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const isReg = c.verdict === "Regressed";
     const box = el("div", "investigation-panel" + (isReg ? " is-regressed" : ""));
     const hdr = el("div", "panel-header");
-    hdr.appendChild(el("h3", "", "Difficult Case Investigation: BEFORE vs. AFTER Top-5 Comparison (" + c.verdict + ")"));
-    hdr.appendChild(el("span", "subtitle", "Only reordering of the existing 20 candidates"));
+    hdr.appendChild(el("h3", "", "Case Investigation: BEFORE vs. AFTER Top-5 Comparison (" + c.verdict + ")"));
+    hdr.appendChild(el("span", "subtitle", "Only reordering of the existing Stage-1 candidate pool"));
     box.appendChild(hdr);
 
     const diff = c.top5_diff;
     const pills = el("div", "diff-summary-pills");
-    const fmtChunkRef = (item) => "chunk #" + item.chunk_index + " (" + item.orig_rank + "->" + item.new_rank + (item.is_relevant_chunk ? ", RELEVANT" : "") + ")";
+    const fmtChunkRef = (item) => "chunk #" + item.chunk_index + " (" + (item.orig_rank ?? "?") + "->" + (item.new_rank ?? "?") + (item.is_relevant_chunk ? ", RELEVANT" : "") + ")";
 
     pills.appendChild(el("span", "badge badge-rel-promoted", "Entered Top-5: " + (diff.entered_top5.length ? diff.entered_top5.map(fmtChunkRef).join(", ") : "None")));
     pills.appendChild(el("span", "badge badge-dropped", "Left Top-5: " + (diff.left_top5.length ? diff.left_top5.map(fmtChunkRef).join(", ") : "None")));
@@ -1394,7 +2261,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const tbl = el("table", "diff-table");
       const thead = el("thead");
       const htr = el("tr");
-      for (const h of [isAfter ? "New #" : "Orig #", isAfter ? "Orig #" : "New #", "Change", "Chunk", "Cosine", "Ground Truth"]) {
+      for (const h of [isAfter ? "New #" : "Orig #", isAfter ? "Orig #" : "New #", "Change", "Chunk", "Cosine", "Rerank", "Ground Truth"]) {
         htr.appendChild(el("th", "", h));
       }
       thead.appendChild(htr);
@@ -1403,14 +2270,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const tbody = el("tbody");
       for (const r of rows) {
         const tr = el("tr");
-        tr.appendChild(el("td", "", "#" + (isAfter ? r.new_rank : r.orig_rank)));
-        tr.appendChild(el("td", "", "#" + (isAfter ? r.orig_rank : r.new_rank)));
+        tr.appendChild(el("td", "", "#" + ((isAfter ? r.new_rank : r.orig_rank) ?? "?")));
+        tr.appendChild(el("td", "", "#" + ((isAfter ? r.orig_rank : r.new_rank) ?? "?")));
         let moveLabel = "Same (0)";
-        if (isAfter && r.orig_rank > 5) moveLabel = "Entered Top-5 (+" + r.rank_delta + ")";
-        else if (!isAfter && r.new_rank > 5) moveLabel = "Left Top-5 (" + r.rank_delta + ")";
+        if (r.rank_delta === null || r.rank_delta === undefined) moveLabel = "N/A";
+        else if (isAfter && (r.orig_rank ?? 999) > 5) moveLabel = "Entered Top-5 (+" + r.rank_delta + ")";
+        else if (!isAfter && (r.new_rank ?? 999) > 5) moveLabel = "Left Top-5 (" + r.rank_delta + ")";
         else if (r.rank_delta > 0) moveLabel = "Moved Up (+" + r.rank_delta + ")";
         else if (r.rank_delta < 0) moveLabel = "Moved Down (" + r.rank_delta + ")";
-        const tdMove = el("td", r.rank_delta > 0 ? "delta-pos" : (r.rank_delta < 0 ? "delta-neg" : "delta-zero"), moveLabel);
+        const tdMove = el("td", (r.rank_delta !== null && r.rank_delta > 0) ? "delta-pos" : ((r.rank_delta !== null && r.rank_delta < 0) ? "delta-neg" : "delta-zero"), moveLabel);
         tr.appendChild(tdMove);
 
         const tdDoc = el("td");
@@ -1418,7 +2286,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         tdDoc.appendChild(el("div", "subtitle", "doc: " + r.document_id.slice(0, 8) + "... | chunk #" + r.chunk_index));
         tr.appendChild(tdDoc);
 
-        tr.appendChild(el("td", "", r.cosine_score.toFixed(4)));
+        tr.appendChild(el("td", "", fmtFloat(r.cosine_score, 4)));
+        tr.appendChild(el("td", "", fmtRerankScore(r)));
         const tdRel = el("td");
         tdRel.appendChild(el("span", r.is_relevant_chunk ? "badge badge-relevant" : "badge badge-neutral", r.is_relevant_chunk ? "Relevant (G" + r.relevance_grade + ")" : "Irrelevant"));
         tr.appendChild(tdRel);
@@ -1449,17 +2318,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const topRow = el("div", "chunk-top-row");
     const rankPills = el("div", "rank-pills");
     if (isRerankedPanel) {
-      rankPills.appendChild(el("span", "rank-chip", "New Rank #" + item.new_rank));
-      rankPills.appendChild(el("span", "rank-chip", "Orig PG Rank #" + item.orig_rank));
+      rankPills.appendChild(el("span", "rank-chip", "Reranked Rank #" + (item.new_rank ?? "?")));
+      rankPills.appendChild(el("span", "rank-chip", "Orig PG Rank #" + (item.orig_rank ?? "?")));
     } else {
-      rankPills.appendChild(el("span", "rank-chip", "Orig PG Rank #" + item.orig_rank));
-      rankPills.appendChild(el("span", "rank-chip", "New Rank #" + item.new_rank));
+      rankPills.appendChild(el("span", "rank-chip", "Orig PG Rank #" + (item.orig_rank ?? "?")));
+      rankPills.appendChild(el("span", "rank-chip", "Reranked Rank #" + (item.new_rank ?? "?")));
     }
 
-    const deltaText = item.rank_delta > 0
-      ? "Moved Up +" + item.rank_delta
-      : (item.rank_delta < 0 ? "Moved Down " + item.rank_delta : "No Rank Change (0)");
-    const deltaCls = item.rank_delta > 0 ? "delta-pos" : (item.rank_delta < 0 ? "delta-neg" : "delta-zero");
+    let deltaText = "Rank Movement: N/A";
+    let deltaCls = "delta-zero";
+    if (item.rank_delta !== null && item.rank_delta !== undefined) {
+      deltaText = item.rank_delta > 0
+        ? "Moved Up +" + item.rank_delta
+        : (item.rank_delta < 0 ? "Moved Down " + item.rank_delta : "No Rank Change (0)");
+      deltaCls = item.rank_delta > 0 ? "delta-pos" : (item.rank_delta < 0 ? "delta-neg" : "delta-zero");
+    }
     rankPills.appendChild(el("span", deltaCls, deltaText));
     topRow.appendChild(rankPills);
 
@@ -1479,13 +2352,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     const scoresRow = el("div", "scores-row");
     const cosEl = el("span");
-    cosEl.appendChild(document.createTextNode("Cosine Similarity: "));
-    cosEl.appendChild(el("strong", "", item.cosine_score.toFixed(4)));
+    cosEl.appendChild(document.createTextNode("Stage-1 Cosine: "));
+    cosEl.appendChild(el("strong", "", fmtFloat(item.cosine_score, 4)));
     scoresRow.appendChild(cosEl);
 
     const rrEl = el("span");
-    rrEl.appendChild(document.createTextNode("Reranker Score: "));
-    rrEl.appendChild(el("strong", "", item.rerank_score_display));
+    rrEl.appendChild(document.createTextNode("Stage-2 Reranker Score: "));
+    rrEl.appendChild(el("strong", "", fmtRerankScore(item)));
     scoresRow.appendChild(rrEl);
     card.appendChild(scoresRow);
 
@@ -1495,6 +2368,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     metaDiv.appendChild(el("code", "", item.document_id));
     metaDiv.appendChild(document.createTextNode(" | chunk_index: "));
     metaDiv.appendChild(el("code", "", String(item.chunk_index)));
+    if (item.chunk_id) {
+      metaDiv.appendChild(document.createTextNode(" | chunk_id: "));
+      metaDiv.appendChild(el("code", "", item.chunk_id));
+    }
     metaDiv.appendChild(document.createTextNode(" | tier: "));
     metaDiv.appendChild(el("code", "", item.access_level));
     metaDiv.appendChild(document.createElement("br"));
@@ -1532,6 +2409,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     btnNext.disabled = currentIndex === filteredCases.length - 1;
 
     const c = filteredCases[currentIndex];
+    const baseTag = META.baseline_tag || "Baseline";
+    const rrTag = META.reranked_tag || "Reranked";
+    const pk = c.primary_k || 5;
     const outer = el("div", "card");
 
     const banner = el("div", "query-banner");
@@ -1543,6 +2423,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     pills.appendChild(el("span", "badge badge-neutral", "Category: " + c.category));
     pills.appendChild(el("span", "badge badge-neutral", "Difficulty: " + c.difficulty));
     pills.appendChild(el("span", "badge badge-neutral", "Tiers: " + c.authorized_tiers.join(", ")));
+    if (c.reranked === false && c.fallback_reason) {
+      pills.appendChild(el("span", "badge badge-Review", "Fallback: " + c.fallback_reason));
+    }
     left.appendChild(pills);
     banner.appendChild(left);
 
@@ -1550,29 +2433,31 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     right.appendChild(el("span", verdictBadgeClass(c.verdict), "Verdict: " + c.verdict));
     banner.appendChild(right);
     outer.appendChild(banner);
-    outer.appendChild(el("div", "verdict-reason", "Why this verdict (from M7 vs M8 artifacts): " + c.verdict_reason));
+    outer.appendChild(el("div", "verdict-reason", "Why this verdict (" + baseTag + " vs " + rrTag + "): " + c.verdict_reason));
 
     const mc = c.metrics_compare;
     const strip = el("div", "query-metrics-strip");
     const pairs = [
       ["HR@1", mc.hr1_base, mc.hr1_new],
-      ["MRR@5", mc.mrr5_base, mc.mrr5_new],
-      ["Recall@5", mc.rec5_base, mc.rec5_new],
-      ["nDCG@5", mc.ndcg5_base, mc.ndcg5_new],
+      ["HR@" + pk, mc.hr5_base, mc.hr5_new],
+      ["Recall@" + pk, mc.rec5_base, mc.rec5_new],
+      ["Precision@1", mc.prec1_base, mc.prec1_new],
+      ["Precision@" + pk, mc.prec5_base, mc.prec5_new],
+      ["MRR@" + pk, mc.mrr5_base, mc.mrr5_new],
+      ["nDCG@" + pk, mc.ndcg5_base, mc.ndcg5_new],
       ["Passage Hit@5", mc.pass5_base, mc.pass5_new],
     ];
     for (const [name, bVal, nVal] of pairs) {
+      if (bVal === null || bVal === undefined || nVal === null || nVal === undefined) continue;
       const span = el("span");
-      const diff = (nVal - bVal);
-      const dStr = (diff >= 0 ? "+" : "") + diff.toFixed(4);
-      span.textContent = name + ": " + bVal.toFixed(4) + " -> " + nVal.toFixed(4) + " (" + dStr + ")";
+      const diff = Number(nVal) - Number(bVal);
+      span.textContent = name + ": " + fmtFloat(bVal, 4) + " -> " + fmtFloat(nVal, 4) + " (" + fmtDelta(diff, 4) + ")";
       if (diff > 1e-6) span.className = "delta-pos";
       else if (diff < -1e-6) span.className = "delta-neg";
       strip.appendChild(span);
     }
     outer.appendChild(strip);
 
-    // Prominent BEFORE vs AFTER Top-5 diff automatically shown for Regressed and Needs Manual Review (and toggleable for others)
     const isDifficult = (c.verdict === "Regressed" || c.verdict === "Needs Manual Review");
     if (isDifficult || forceTop5DiffExpanded) {
       outer.appendChild(buildBeforeAfterInvestigation(c));
@@ -1589,20 +2474,36 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     const expBox = el("div", "expected-box");
-    expBox.appendChild(el("h3", "", "Expected Relevant Chunks (Ground Truth)"));
-    expBox.appendChild(el("div", "subtitle", "Expected answer phrases: " + (c.expected_passages || []).join(" | ")));
+    expBox.appendChild(el("h3", "", "Expected Documents & Relevant Chunks (Ground Truth)"));
+    if (c.expected_documents && c.expected_documents.length > 0) {
+      const docsLine = el("div", "subtitle");
+      docsLine.style.marginBottom = "6px";
+      docsLine.textContent = "Expected Documents: " + c.expected_documents.map(
+        (d) => d.document_title + " (" + d.document_id + (d.access_level ? ", " + d.access_level : "") + ")"
+      ).join(" | ");
+      expBox.appendChild(docsLine);
+    }
+    expBox.appendChild(el("div", "subtitle", "Expected answer phrases: " + ((c.expected_passages && c.expected_passages.length) ? c.expected_passages.join(" | ") : "None")));
+
     for (const ec of c.expected_chunks) {
-      const itemDiv = el("div", "expected-item");
-      const origTxt = ec.orig_rank !== null ? ("Orig PG Rank #" + ec.orig_rank) : "NOT in PG Top-20";
-      const newTxt = ec.new_rank !== null ? ("Final Rank #" + ec.new_rank) : "NOT in Top-20";
-      const cosTxt = ec.similarity_score !== null ? ("Cosine: " + ec.similarity_score.toFixed(4)) : "Cosine: N/A";
+      const isMiss = (ec.orig_rank === null || ec.orig_rank === undefined);
+      const itemDiv = el("div", "expected-item" + (isMiss ? " is-stage1-miss" : ""));
+      const origTxt = !isMiss ? ("Orig PG Rank #" + ec.orig_rank) : "Outside Stage-1 Candidate Set (Miss)";
+      const newTxt = (ec.new_rank !== null && ec.new_rank !== undefined) ? ("Reranked Rank #" + ec.new_rank) : "Not Retrieved";
+      const cosTxt = "Cosine: " + fmtFloat(ec.similarity_score, 4);
+      const rrTxt = "Rerank: " + fmtRerankScore(ec);
       const head = el("div");
       head.appendChild(el("strong", "", ec.document_title));
       head.appendChild(document.createTextNode(" | doc_id: "));
       head.appendChild(el("code", "", ec.document_id));
       head.appendChild(document.createTextNode(" | chunk_index: "));
       head.appendChild(el("code", "", String(ec.chunk_index)));
-      head.appendChild(document.createTextNode(" | Grade " + ec.relevance_grade + " | " + origTxt + " -> " + newTxt + " | " + cosTxt));
+      if (ec.chunk_id) {
+        head.appendChild(document.createTextNode(" | chunk_id: "));
+        head.appendChild(el("code", "", ec.chunk_id));
+      }
+      head.appendChild(document.createTextNode(" | Grade " + ec.relevance_grade + " | " + origTxt + " -> " + newTxt + " | " + cosTxt + " | " + rrTxt + " "));
+      head.appendChild(el("span", dispositionBadgeClass(ec.disposition), ec.disposition));
       itemDiv.appendChild(head);
       itemDiv.appendChild(el("div", "subtitle", "Heading Path: " + (ec.heading_path || []).join(" > ")));
       const expDet = el("details", "chunk-content");
@@ -1620,8 +2521,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     const leftPanel = el("div", "panel");
     const leftHeader = el("div", "panel-header");
-    leftHeader.appendChild(el("h3", "", showAll20Reranked ? "Reranked All 20 Results" : "Final Reranked Top-5 Results"));
-    const toggleBtn = el("button", "nav-btn", showAll20Reranked ? "Show Top-5 Only" : "Show All 20 Reranked");
+    leftHeader.appendChild(el("h3", "", showAll20Reranked ? ("Reranked All " + c.reranked_all20.length + " Results") : "Final Reranked Top-5 Results"));
+    const toggleBtn = el("button", "nav-btn", showAll20Reranked ? "Show Top-5 Only" : ("Show All " + c.reranked_all20.length + " Reranked"));
     toggleBtn.type = "button";
     toggleBtn.addEventListener("click", () => {
       showAll20Reranked = !showAll20Reranked;
@@ -1637,8 +2538,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     const rightPanel = el("div", "panel");
     const rightHeader = el("div", "panel-header");
-    rightHeader.appendChild(el("h3", "", "Original PostgreSQL Top-20 Ranking"));
-    rightHeader.appendChild(el("span", "subtitle", "Ordered by Cosine Similarity"));
+    rightHeader.appendChild(el("h3", "", "Original PostgreSQL Top-" + c.orig_top20.length + " Ranking"));
+    rightHeader.appendChild(el("span", "subtitle", "Ordered by Stage-1 Cosine Similarity"));
     rightPanel.appendChild(rightHeader);
     for (const item of c.orig_top20) {
       rightPanel.appendChild(makeChunkCard(item, c.expected_passages, false));
@@ -1699,10 +2600,26 @@ def render_reranking_inspection_html(
     *,
     m7_dir: Union[str, Path] = DEFAULT_M7_DIR,
     m8_dir: Union[str, Path] = DEFAULT_M8_DIR,
-    data_dir: Union[str, Path] = DEFAULT_DATA_DIR,
+    data_dir: Optional[Union[str, Path]] = DEFAULT_DATA_DIR,
+    manifest: Optional[CorpusManifest] = None,
+    dataset: Optional[EvalDataset] = None,
+    security_path: Optional[Union[str, Path]] = None,
+    security_data: Optional[Mapping[str, Any]] = None,
+    tenant_labels: Optional[Mapping[str, str]] = None,
+    report_title: Optional[str] = None,
 ) -> str:
-    """Render standalone self-contained HTML inspection report from M7/M8 artifacts."""
-    payload = build_inspection_payload(m7_dir=m7_dir, m8_dir=m8_dir, data_dir=data_dir)
+    """Render standalone self-contained HTML inspection report from saved artifacts."""
+    payload = build_inspection_payload(
+        m7_dir=m7_dir,
+        m8_dir=m8_dir,
+        data_dir=data_dir,
+        manifest=manifest,
+        dataset=dataset,
+        security_path=security_path,
+        security_data=security_data,
+        tenant_labels=tenant_labels,
+        report_title=report_title,
+    )
     safe_json = json.dumps(payload, ensure_ascii=True).replace("</", "<\\/")
     return _HTML_TEMPLATE.replace("__DATA_JSON__", safe_json)
 
@@ -1711,11 +2628,21 @@ def generate_reranking_inspection_report(
     *,
     m7_dir: Union[str, Path] = DEFAULT_M7_DIR,
     m8_dir: Union[str, Path] = DEFAULT_M8_DIR,
-    data_dir: Union[str, Path] = DEFAULT_DATA_DIR,
+    data_dir: Optional[Union[str, Path]] = DEFAULT_DATA_DIR,
     output_path: Optional[Union[str, Path]] = None,
+    manifest: Optional[CorpusManifest] = None,
+    dataset: Optional[EvalDataset] = None,
+    security_path: Optional[Union[str, Path]] = None,
+    security_data: Optional[Mapping[str, Any]] = None,
+    tenant_labels: Optional[Mapping[str, str]] = None,
+    report_title: Optional[str] = None,
 ) -> Path:
-    """Write reranking_inspection.html cleanly without modifying M7 or other M8 artifacts."""
-    resolved_out = Path(output_path) if output_path is not None else (Path(m8_dir) / "reranking_inspection.html")
+    """Write self-contained HTML inspection report without modifying baseline artifacts."""
+    resolved_out = (
+        Path(output_path)
+        if output_path is not None
+        else (Path(m8_dir) / "reranking_inspection.html")
+    )
     if resolved_out.name == "evaluation_report.html":
         raise ValueError("Refusing to overwrite evaluation_report.html")
     resolved_out.parent.mkdir(parents=True, exist_ok=True)
@@ -1723,11 +2650,42 @@ def generate_reranking_inspection_report(
         m7_dir=m7_dir,
         m8_dir=m8_dir,
         data_dir=data_dir,
+        manifest=manifest,
+        dataset=dataset,
+        security_path=security_path,
+        security_data=security_data,
+        tenant_labels=tenant_labels,
+        report_title=report_title,
     )
     resolved_out.write_text(html_content, encoding="utf-8")
     return resolved_out
 
 
-if __name__ == "__main__":
-    out = generate_reranking_inspection_report()
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """CLI entrypoint for offline HTML inspection report generation."""
+    parser = argparse.ArgumentParser(
+        prog="python -m src.rag.evaluation.inspection",
+        description="Generate self-contained HTML retrieval & reranking inspection report from saved artifacts.",
+    )
+    parser.add_argument("--baseline-dir", default=str(DEFAULT_M7_DIR))
+    parser.add_argument("--reranked-dir", default=str(DEFAULT_M8_DIR))
+    parser.add_argument("--data-dir", default=None)
+    parser.add_argument("--security-report", default=None)
+    parser.add_argument("--output", default=None)
+    parser.add_argument("--title", default=None)
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    out = generate_reranking_inspection_report(
+        m7_dir=args.baseline_dir,
+        m8_dir=args.reranked_dir,
+        data_dir=args.data_dir,
+        security_path=args.security_report,
+        output_path=args.output,
+        report_title=args.title,
+    )
     print(f"Generated {out} ({out.stat().st_size} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

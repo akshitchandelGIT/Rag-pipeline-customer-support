@@ -7,28 +7,33 @@ Milestone M8 Stage 1 deliverable grounded in:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import math
 import os
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import urlparse
 
 from src.rag.chunking.models import VALID_ACCESS_LEVELS
 from src.rag.reranking.exceptions import RerankerConfigError, RerankerResponseError
 
 # -----------------------------------------------------------------------------
-# Constants & Approved Defaults (SPEC-08 §4.2, §11.1, Decision A & B)
+# Constants & Approved Defaults (SPEC-08 §4.2, Decision A & B, M10 Consolidation)
 # -----------------------------------------------------------------------------
 
 DEFAULT_RERANKER_ENABLED = True
-DEFAULT_RERANKER_BASE_URL = "http://127.0.0.1:8001"
-DEFAULT_CONNECT_TIMEOUT_SECONDS = 2.0
-DEFAULT_READ_TIMEOUT_SECONDS = 10.0
-DEFAULT_MAX_RETRIES = 1
-DEFAULT_RETRY_BACKOFF_SECONDS = 0.1
 DEFAULT_CANDIDATE_K = 20
 DEFAULT_FALLBACK_ON_ERROR = False  # Decision A: strict fail-closed default
 DEFAULT_SKIP_SINGLE_CANDIDATE = False  # Decision B: send single candidates by default
+DEFAULT_RERANKER_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+DEFAULT_RERANKER_DEVICE = "cpu"
+DEFAULT_RERANKER_MAX_LENGTH = 512
+DEFAULT_RERANKER_BATCH_SIZE = 32
+DEFAULT_RERANKER_LOCAL_FILES_ONLY = False
+DEFAULT_RERANKER_MAX_CANDIDATES = 50
+DEFAULT_RERANKER_MAX_QUERY_CHARS = 4096
+DEFAULT_RERANKER_MAX_CONTENT_CHARS = 16384
+DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS = 2
+DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS = 5.0
+VALID_RERANKER_DEVICES = frozenset({"cpu", "cuda", "auto"})
 
 
 # -----------------------------------------------------------------------------
@@ -74,28 +79,6 @@ def _require_finite_float(
     return fval
 
 
-def _normalize_base_url(raw_url: Any) -> str:
-    if not isinstance(raw_url, str) or not raw_url.strip():
-        raise RerankerConfigError("base_url must be a non-empty string")
-    candidate = raw_url.strip()
-    if any(ch.isspace() for ch in candidate):
-        raise RerankerConfigError("base_url must not contain whitespace")
-    parsed = urlparse(candidate)
-    if parsed.scheme not in {"http", "https"}:
-        raise RerankerConfigError(
-            f"base_url must use 'http' or 'https' scheme, got {parsed.scheme!r}"
-        )
-    if not parsed.netloc or not parsed.hostname:
-        raise RerankerConfigError("base_url must include a valid hostname")
-    try:
-        _ = parsed.port
-    except ValueError as exc:
-        raise RerankerConfigError(f"base_url contains an invalid port: {exc}") from exc
-    if parsed.query or parsed.fragment:
-        raise RerankerConfigError("base_url must not include query parameters or fragments")
-    return candidate.rstrip("/")
-
-
 def _parse_env_bool(env_name: str, default: bool) -> bool:
     raw = os.environ.get(env_name)
     if raw is None:
@@ -137,64 +120,25 @@ def _parse_env_float(env_name: str, default: float) -> float:
 
 @dataclass(frozen=True)
 class RerankerConfig:
-    """Immutable configuration for the RAG-side reranking HTTP client.
-
-    Secrets (`api_key`) are excluded from `repr()` and `str()` outputs.
-    """
+    """Immutable configuration for the internal cross-encoder reranking subsystem."""
 
     enabled: bool = DEFAULT_RERANKER_ENABLED
-    base_url: str = DEFAULT_RERANKER_BASE_URL
-    api_key: Optional[str] = field(default=None, repr=False)
-    connect_timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS
-    read_timeout_seconds: float = DEFAULT_READ_TIMEOUT_SECONDS
-    max_retries: int = DEFAULT_MAX_RETRIES
-    retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS
     default_candidate_k: int = DEFAULT_CANDIDATE_K
     fallback_on_error: bool = DEFAULT_FALLBACK_ON_ERROR
     skip_single_candidate: bool = DEFAULT_SKIP_SINGLE_CANDIDATE
+    model_name: str = DEFAULT_RERANKER_MODEL_NAME
+    device: str = DEFAULT_RERANKER_DEVICE
+    max_length: int = DEFAULT_RERANKER_MAX_LENGTH
+    batch_size: int = DEFAULT_RERANKER_BATCH_SIZE
+    local_files_only: bool = DEFAULT_RERANKER_LOCAL_FILES_ONLY
+    max_candidates: int = DEFAULT_RERANKER_MAX_CANDIDATES
+    max_query_chars: int = DEFAULT_RERANKER_MAX_QUERY_CHARS
+    max_content_chars: int = DEFAULT_RERANKER_MAX_CONTENT_CHARS
+    max_concurrent_requests: int = DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS
+    queue_timeout_seconds: float = DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS
 
     def __post_init__(self) -> None:
         _require_bool(self.enabled, "enabled", RerankerConfigError)
-        normalized_url = _normalize_base_url(self.base_url)
-        object.__setattr__(self, "base_url", normalized_url)
-
-        if self.api_key is not None:
-            if not isinstance(self.api_key, str) or not self.api_key.strip():
-                raise RerankerConfigError(
-                    "api_key must be a non-empty string when provided"
-                )
-            object.__setattr__(self, "api_key", self.api_key.strip())
-
-        connect_t = _require_finite_float(
-            self.connect_timeout_seconds,
-            "connect_timeout_seconds",
-            exc_cls=RerankerConfigError,
-            strictly_positive=True,
-        )
-        object.__setattr__(self, "connect_timeout_seconds", connect_t)
-
-        read_t = _require_finite_float(
-            self.read_timeout_seconds,
-            "read_timeout_seconds",
-            exc_cls=RerankerConfigError,
-            strictly_positive=True,
-        )
-        object.__setattr__(self, "read_timeout_seconds", read_t)
-
-        _require_int(
-            self.max_retries,
-            "max_retries",
-            minimum=0,
-            exc_cls=RerankerConfigError,
-        )
-
-        backoff = _require_finite_float(
-            self.retry_backoff_seconds,
-            "retry_backoff_seconds",
-            exc_cls=RerankerConfigError,
-            minimum=0.0,
-        )
-        object.__setattr__(self, "retry_backoff_seconds", backoff)
 
         _require_int(
             self.default_candidate_k,
@@ -207,6 +151,58 @@ class RerankerConfig:
             self.skip_single_candidate, "skip_single_candidate", RerankerConfigError
         )
 
+        if not isinstance(self.model_name, str) or not self.model_name.strip():
+            raise RerankerConfigError("model_name must be a non-empty string")
+        object.__setattr__(self, "model_name", self.model_name.strip())
+
+        if (
+            not isinstance(self.device, str)
+            or self.device.strip().lower() not in VALID_RERANKER_DEVICES
+        ):
+            raise RerankerConfigError(
+                f"device must be one of {sorted(VALID_RERANKER_DEVICES)}, got {self.device!r}"
+            )
+        object.__setattr__(self, "device", self.device.strip().lower())
+
+        _require_int(
+            self.max_length, "max_length", minimum=8, exc_cls=RerankerConfigError
+        )
+        _require_int(
+            self.batch_size, "batch_size", minimum=1, exc_cls=RerankerConfigError
+        )
+        _require_bool(self.local_files_only, "local_files_only", RerankerConfigError)
+        _require_int(
+            self.max_candidates,
+            "max_candidates",
+            minimum=1,
+            exc_cls=RerankerConfigError,
+        )
+        _require_int(
+            self.max_query_chars,
+            "max_query_chars",
+            minimum=1,
+            exc_cls=RerankerConfigError,
+        )
+        _require_int(
+            self.max_content_chars,
+            "max_content_chars",
+            minimum=1,
+            exc_cls=RerankerConfigError,
+        )
+        _require_int(
+            self.max_concurrent_requests,
+            "max_concurrent_requests",
+            minimum=1,
+            exc_cls=RerankerConfigError,
+        )
+        q_timeout = _require_finite_float(
+            self.queue_timeout_seconds,
+            "queue_timeout_seconds",
+            exc_cls=RerankerConfigError,
+            strictly_positive=True,
+        )
+        object.__setattr__(self, "queue_timeout_seconds", q_timeout)
+
     def __str__(self) -> str:
         """Return safe representation omitting secrets."""
         return self.__repr__()
@@ -214,23 +210,8 @@ class RerankerConfig:
     @classmethod
     def from_env(cls) -> RerankerConfig:
         """Create RerankerConfig from RAG_RERANKER_* environment variables."""
-        raw_api_key = os.environ.get("RAG_RERANKER_API_KEY")
-        api_key = raw_api_key.strip() if raw_api_key and raw_api_key.strip() else None
-
         return cls(
             enabled=_parse_env_bool("RAG_RERANKER_ENABLED", DEFAULT_RERANKER_ENABLED),
-            base_url=os.environ.get("RAG_RERANKER_BASE_URL", DEFAULT_RERANKER_BASE_URL),
-            api_key=api_key,
-            connect_timeout_seconds=_parse_env_float(
-                "RAG_RERANKER_CONNECT_TIMEOUT_SECONDS", DEFAULT_CONNECT_TIMEOUT_SECONDS
-            ),
-            read_timeout_seconds=_parse_env_float(
-                "RAG_RERANKER_READ_TIMEOUT_SECONDS", DEFAULT_READ_TIMEOUT_SECONDS
-            ),
-            max_retries=_parse_env_int("RAG_RERANKER_MAX_RETRIES", DEFAULT_MAX_RETRIES),
-            retry_backoff_seconds=_parse_env_float(
-                "RAG_RERANKER_RETRY_BACKOFF_SECONDS", DEFAULT_RETRY_BACKOFF_SECONDS
-            ),
             default_candidate_k=_parse_env_int(
                 "RAG_RERANKER_CANDIDATE_K", DEFAULT_CANDIDATE_K
             ),
@@ -239,6 +220,36 @@ class RerankerConfig:
             ),
             skip_single_candidate=_parse_env_bool(
                 "RAG_RERANKER_SKIP_SINGLE_CANDIDATE", DEFAULT_SKIP_SINGLE_CANDIDATE
+            ),
+            model_name=os.environ.get(
+                "RAG_RERANKER_MODEL_NAME", DEFAULT_RERANKER_MODEL_NAME
+            ),
+            device=os.environ.get("RAG_RERANKER_DEVICE", DEFAULT_RERANKER_DEVICE),
+            max_length=_parse_env_int(
+                "RAG_RERANKER_MAX_LENGTH", DEFAULT_RERANKER_MAX_LENGTH
+            ),
+            batch_size=_parse_env_int(
+                "RAG_RERANKER_BATCH_SIZE", DEFAULT_RERANKER_BATCH_SIZE
+            ),
+            local_files_only=_parse_env_bool(
+                "RAG_RERANKER_LOCAL_FILES_ONLY", DEFAULT_RERANKER_LOCAL_FILES_ONLY
+            ),
+            max_candidates=_parse_env_int(
+                "RAG_RERANKER_MAX_CANDIDATES", DEFAULT_RERANKER_MAX_CANDIDATES
+            ),
+            max_query_chars=_parse_env_int(
+                "RAG_RERANKER_MAX_QUERY_CHARS", DEFAULT_RERANKER_MAX_QUERY_CHARS
+            ),
+            max_content_chars=_parse_env_int(
+                "RAG_RERANKER_MAX_CONTENT_CHARS", DEFAULT_RERANKER_MAX_CONTENT_CHARS
+            ),
+            max_concurrent_requests=_parse_env_int(
+                "RAG_RERANKER_MAX_CONCURRENT_REQUESTS",
+                DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS,
+            ),
+            queue_timeout_seconds=_parse_env_float(
+                "RAG_RERANKER_QUEUE_TIMEOUT_SECONDS",
+                DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS,
             ),
         )
 

@@ -162,8 +162,8 @@ if [ "$RAG_INGESTION_POSTGRES_PORT" = "5434" ]; then
     exit 3
 fi
 
-if [ "$RAG_API_PORT" = "8000" ] || [ "$RAG_API_PORT" = "8001" ]; then
-    echo "ERROR: RAG_API_PORT=$RAG_API_PORT collides with Backend (8000) or M8 Reranker (8001)." >&2
+if [ "$RAG_API_PORT" = "8000" ]; then
+    echo "ERROR: RAG_API_PORT=$RAG_API_PORT collides with Backend (8000)." >&2
     echo "       Use the designated M9 port 8002 instead." >&2
     exit 3
 fi

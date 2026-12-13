@@ -17,14 +17,22 @@ from urllib.parse import urlparse
 import psycopg
 
 from src.rag.embeddings.models import EmbeddingError
+from src.rag.ingestion.models import (
+    DEFAULT_INGESTION_POSTGRES_DB,
+    DEFAULT_INGESTION_POSTGRES_PORT,
+)
 from src.rag.reranking import (
     BaseRerankerClient,
     RerankedResult,
     RerankerError,
+    RerankerValidationError,
+    RerankingRetriever,
+    TwoStageRetrievalResult,
 )
 from src.rag.storage import (
     DEFAULT_POSTGRES_DB,
     DEFAULT_POSTGRES_PORT,
+    PgVectorStore,
     StorageConfig,
     StorageError,
     StorageValidationError,
@@ -47,6 +55,7 @@ from src.rag.evaluation.metrics import (
 from src.rag.evaluation.models import (
     CorpusManifest,
     EvalDataset,
+    PairedEvaluationResult,
     QualityEvaluationResult,
     QualityLatencyResult,
     QueryEmbeddingProtocol,
@@ -57,18 +66,75 @@ from src.rag.evaluation.models import (
     SecurityEvaluationResult,
     VALID_K_VALUES,
 )
+from src.rag.evaluation.reporter import (
+    _round_aggregated_slice,
+    compute_baseline_comparison,
+)
 
 # Isolated Evaluation Database Guard Constants (SPEC-07 §2.3)
 ALLOWED_EVAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 REQUIRED_EVAL_TABLES = frozenset({"organizations", "knowledge_base_articles"})
+REQUIRED_INGESTION_TABLES = frozenset(
+    {"organizations", "knowledge_base_articles", "ingestion_jobs"}
+)
 FORBIDDEN_BACKEND_TABLES = frozenset(
     {"alembic_version", "users", "tickets", "customers", "invoices"}
 )
+DEFAULT_TARGET_PROFILE = "m7_eval"
+VALID_TARGET_PROFILES = frozenset({"m7_eval", "m9_ingestion"})
 
 
 # -----------------------------------------------------------------------------
-# Isolated Evaluation DB Verification Guard (SPEC-07 §2.3, FR-10)
+# Isolated Evaluation DB Verification Guard (SPEC-07 §2.3, FR-10, M10 Stage 1)
 # -----------------------------------------------------------------------------
+
+
+def _verify_isolated_db_config(
+    config: StorageConfig,
+    *,
+    expected_port: int,
+    expected_db: str,
+    db_label: str,
+) -> Tuple[str, int, str]:
+    """Verify StorageConfig targets an expected loopback PostgreSQL DB without connecting."""
+    if not isinstance(config, StorageConfig):
+        raise EvaluationExecutionError(
+            f"StorageConfig expected for DB isolation check, got {type(config).__name__}"
+        )
+
+    if config.database_url is not None and config.database_url.strip():
+        parsed = urlparse(config.database_url.strip())
+        if parsed.scheme not in {"postgresql", "postgres"}:
+            raise EvaluationExecutionError(
+                f"Refusing {db_label} target: database_url must use postgresql/postgres scheme"
+            )
+        host = (parsed.hostname or "").strip()
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise EvaluationExecutionError(
+                f"Refusing {db_label} target: invalid port in database_url"
+            ) from exc
+        database = parsed.path.lstrip("/").strip()
+    else:
+        host = config.host.strip()
+        port = config.port
+        database = config.database.strip()
+
+    if host.lower() not in ALLOWED_EVAL_HOSTS:
+        raise EvaluationExecutionError(
+            f"Refusing non-local database host '{host}'; {db_label} must run on loopback"
+        )
+    if port != expected_port:
+        raise EvaluationExecutionError(
+            f"Refusing database port {port}; {db_label} requires port {expected_port}"
+        )
+    if database != expected_db:
+        raise EvaluationExecutionError(
+            f"Refusing database '{database}'; {db_label} requires '{expected_db}'"
+        )
+
+    return host, port, database
 
 
 def verify_isolated_eval_db_config(config: StorageConfig) -> Tuple[str, int, str]:
@@ -82,55 +148,48 @@ def verify_isolated_eval_db_config(config: StorageConfig) -> Tuple[str, int, str
     Raises:
         EvaluationExecutionError: If isolation cannot be verified. Never logs DSNs.
     """
-    if not isinstance(config, StorageConfig):
-        raise EvaluationExecutionError(
-            f"StorageConfig expected for DB isolation check, got {type(config).__name__}"
-        )
-
-    if config.database_url is not None and config.database_url.strip():
-        parsed = urlparse(config.database_url.strip())
-        if parsed.scheme not in {"postgresql", "postgres"}:
-            raise EvaluationExecutionError(
-                "Refusing evaluation DB target: database_url must use postgresql/postgres scheme"
-            )
-        host = (parsed.hostname or "").strip()
-        try:
-            port = parsed.port
-        except ValueError as exc:
-            raise EvaluationExecutionError(
-                "Refusing evaluation DB target: invalid port in database_url"
-            ) from exc
-        database = parsed.path.lstrip("/").strip()
-    else:
-        host = config.host.strip()
-        port = config.port
-        database = config.database.strip()
-
-    if host.lower() not in ALLOWED_EVAL_HOSTS:
-        raise EvaluationExecutionError(
-            f"Refusing non-local database host '{host}'; isolated evaluation DB must run on loopback"
-        )
-    if port != DEFAULT_POSTGRES_PORT:
-        raise EvaluationExecutionError(
-            f"Refusing database port {port}; isolated RAG evaluation DB requires port {DEFAULT_POSTGRES_PORT}"
-        )
-    if database != DEFAULT_POSTGRES_DB:
-        raise EvaluationExecutionError(
-            f"Refusing database '{database}'; isolated RAG evaluation DB requires '{DEFAULT_POSTGRES_DB}'"
-        )
-
-    return host, port, database
+    return _verify_isolated_db_config(
+        config,
+        expected_port=DEFAULT_POSTGRES_PORT,
+        expected_db=DEFAULT_POSTGRES_DB,
+        db_label="isolated RAG evaluation DB",
+    )
 
 
-def _verify_live_db_connection(conn: Any) -> None:
+def verify_isolated_ingestion_db_config(config: StorageConfig) -> Tuple[str, int, str]:
+    """Verify StorageConfig targets the isolated local M9 ingestion DB (no DB call).
+
+    Allowed target (M10 Stage 1):
+        - host in {"localhost", "127.0.0.1", "::1"}
+        - port == 5435 (rejects 5434, 5433, 5432, etc.)
+        - database == "rag_ingestion_db"
+
+    Raises:
+        EvaluationExecutionError: If isolation cannot be verified. Never logs DSNs.
+    """
+    return _verify_isolated_db_config(
+        config,
+        expected_port=DEFAULT_INGESTION_POSTGRES_PORT,
+        expected_db=DEFAULT_INGESTION_POSTGRES_DB,
+        db_label="isolated M9 ingestion DB",
+    )
+
+
+def _verify_live_db_connection(
+    conn: Any,
+    *,
+    expected_db: str = DEFAULT_POSTGRES_DB,
+    required_tables: FrozenSet[str] = REQUIRED_EVAL_TABLES,
+    db_label: str = "Isolated evaluation DB",
+) -> None:
     """Execute read-only identity and schema checks against an open connection."""
     with conn.cursor() as cur:
         cur.execute("SELECT current_database();")
         row = cur.fetchone()
         current_db = str(row[0]) if row and row[0] is not None else ""
-        if current_db != DEFAULT_POSTGRES_DB:
+        if current_db != expected_db:
             raise EvaluationExecutionError(
-                f"Live DB identity mismatch: expected '{DEFAULT_POSTGRES_DB}', got '{current_db}'"
+                f"Live DB identity mismatch: expected '{expected_db}', got '{current_db}'"
             )
 
         cur.execute(
@@ -139,10 +198,10 @@ def _verify_live_db_connection(conn: Any) -> None:
         )
         tables = {str(item[0]) for item in cur.fetchall()}
 
-    missing_required = sorted(REQUIRED_EVAL_TABLES - tables)
+    missing_required = sorted(required_tables - tables)
     if missing_required:
         raise EvaluationExecutionError(
-            f"Isolated evaluation DB is missing required schema tables {missing_required}; "
+            f"{db_label} is missing required schema tables {missing_required}; "
             "automatic DDL initialization is forbidden"
         )
 
@@ -153,17 +212,32 @@ def _verify_live_db_connection(conn: Any) -> None:
         )
 
 
-def verify_isolated_eval_db(
+def _verify_live_db_with_config(
     config: StorageConfig,
     *,
+    expected_port: int,
+    expected_db: str,
+    required_tables: FrozenSet[str],
+    db_label: str,
     conn: Optional[Any] = None,
+    read_only: bool = False,
 ) -> Tuple[str, int, str]:
-    """Verify both static config allowlist and live isolated DB identity/schema."""
-    target = verify_isolated_eval_db_config(config)
+    """Verify static config allowlist and live isolated DB identity/schema."""
+    target = _verify_isolated_db_config(
+        config,
+        expected_port=expected_port,
+        expected_db=expected_db,
+        db_label=db_label,
+    )
 
     if conn is not None:
         try:
-            _verify_live_db_connection(conn)
+            _verify_live_db_connection(
+                conn,
+                expected_db=expected_db,
+                required_tables=required_tables,
+                db_label=db_label,
+            )
         except EvaluationExecutionError:
             raise
         except Exception as exc:
@@ -175,15 +249,71 @@ def verify_isolated_eval_db(
     try:
         timeout = max(1, int(math.ceil(config.connection_timeout_seconds)))
         with psycopg.connect(config.dsn, connect_timeout=timeout) as live_conn:
-            _verify_live_db_connection(live_conn)
+            if read_only:
+                with live_conn.transaction():
+                    with live_conn.cursor() as cur:
+                        cur.execute("SET TRANSACTION READ ONLY;")
+                        cur.execute("SHOW transaction_read_only;")
+                        ro_row = cur.fetchone()
+                        if not ro_row or str(ro_row[0]).strip().lower() != "on":
+                            raise EvaluationExecutionError(
+                                f"Failed to enforce PostgreSQL READ ONLY transaction for {db_label}"
+                            )
+                    _verify_live_db_connection(
+                        live_conn,
+                        expected_db=expected_db,
+                        required_tables=required_tables,
+                        db_label=db_label,
+                    )
+            else:
+                _verify_live_db_connection(
+                    live_conn,
+                    expected_db=expected_db,
+                    required_tables=required_tables,
+                    db_label=db_label,
+                )
     except EvaluationExecutionError:
         raise
     except psycopg.Error as exc:
         raise EvaluationExecutionError(
-            f"Unable to verify live isolated evaluation DB on {target[0]}:{target[1]}/{target[2]}: {exc}"
+            f"Unable to verify live {db_label} on {target[0]}:{target[1]}/{target[2]}: {exc}"
         ) from exc
 
     return target
+
+
+def verify_isolated_eval_db(
+    config: StorageConfig,
+    *,
+    conn: Optional[Any] = None,
+) -> Tuple[str, int, str]:
+    """Verify both static config allowlist and live isolated DB identity/schema."""
+    return _verify_live_db_with_config(
+        config,
+        expected_port=DEFAULT_POSTGRES_PORT,
+        expected_db=DEFAULT_POSTGRES_DB,
+        required_tables=REQUIRED_EVAL_TABLES,
+        db_label="isolated RAG evaluation DB",
+        conn=conn,
+        read_only=False,
+    )
+
+
+def verify_isolated_ingestion_db(
+    config: StorageConfig,
+    *,
+    conn: Optional[Any] = None,
+) -> Tuple[str, int, str]:
+    """Verify static allowlist and live M9 ingestion DB identity/schema in READ ONLY mode."""
+    return _verify_live_db_with_config(
+        config,
+        expected_port=DEFAULT_INGESTION_POSTGRES_PORT,
+        expected_db=DEFAULT_INGESTION_POSTGRES_DB,
+        required_tables=REQUIRED_INGESTION_TABLES,
+        db_label="isolated M9 ingestion DB",
+        conn=conn,
+        read_only=True,
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -197,6 +327,24 @@ def _validate_positive_int(value: int, name: str, *, minimum: int = 1) -> int:
             f"{name} must be an integer >= {minimum}, got {value!r}"
         )
     return value
+
+
+def _validate_target_profile(target_profile: str) -> str:
+    if not isinstance(target_profile, str) or target_profile not in VALID_TARGET_PROFILES:
+        raise EvaluationExecutionError(
+            f"Unsupported target_profile {target_profile!r}; "
+            f"expected one of {sorted(VALID_TARGET_PROFILES)}"
+        )
+    return target_profile
+
+
+def _verify_target_db_config(
+    config: StorageConfig, *, target_profile: str
+) -> Tuple[str, int, str]:
+    resolved_profile = _validate_target_profile(target_profile)
+    if resolved_profile == "m9_ingestion":
+        return verify_isolated_ingestion_db_config(config)
+    return verify_isolated_eval_db_config(config)
 
 
 def _extract_embedding_metadata(pipeline: QueryEmbeddingProtocol) -> Dict[str, Any]:
@@ -226,6 +374,43 @@ def _extract_embedding_metadata(pipeline: QueryEmbeddingProtocol) -> Dict[str, A
     }
 
 
+class _CheckedEmbedderAdapter:
+    """Adapter exposing evaluator._embed_query_checked to M8 RerankingRetriever."""
+
+    def __init__(self, evaluator: "RetrievalEvaluator", case_id: str) -> None:
+        self._evaluator = evaluator
+        self._case_id = case_id
+
+    def embed_query(self, query: str) -> Tuple[float, ...]:
+        return self._evaluator._embed_query_checked(query, self._case_id)
+
+
+class _RecordingCheckedStoreAdapter:
+    """Adapter recording exact Stage-1 candidates while preserving evaluator error handling."""
+
+    def __init__(self, evaluator: "RetrievalEvaluator", case_id: str) -> None:
+        self._evaluator = evaluator
+        self._case_id = case_id
+        self.last_candidates: List[Any] = []
+
+    def query_similar(
+        self,
+        query_vector: Sequence[float],
+        org_id: str,
+        authorized_tiers: Sequence[str],
+        limit: int = 5,
+    ) -> List[Any]:
+        results = self._evaluator._query_similar_checked(
+            query_vector,
+            org_id,
+            authorized_tiers,
+            limit=limit,
+            case_id=self._case_id,
+        )
+        self.last_candidates = list(results)
+        return results
+
+
 class RetrievalEvaluator:
     """Orchestrates fail-closed quality retrieval evaluation and latency timing."""
 
@@ -241,7 +426,10 @@ class RetrievalEvaluator:
         model_load_ms: Optional[float] = None,
         reranker: Optional[BaseRerankerClient] = None,
         candidate_k: Optional[int] = None,
+        target_profile: str = DEFAULT_TARGET_PROFILE,
+        retriever: Optional[RerankingRetriever] = None,
     ) -> None:
+        resolved_profile = _validate_target_profile(target_profile)
         if not isinstance(pipeline, QueryEmbeddingProtocol):
             raise EvaluationExecutionError(
                 "pipeline must implement QueryEmbeddingProtocol.embed_query(query)"
@@ -254,6 +442,30 @@ class RetrievalEvaluator:
             raise EvaluationExecutionError(
                 f"reranker must be BaseRerankerClient or None, got {type(reranker).__name__}"
             )
+        if retriever is not None:
+            if not isinstance(retriever, RerankingRetriever):
+                raise EvaluationExecutionError(
+                    f"retriever must be RerankingRetriever or None, got {type(retriever).__name__}"
+                )
+            if retriever._pipeline is not pipeline or retriever._store is not store:
+                raise EvaluationExecutionError(
+                    "Supplied RerankingRetriever must wrap the exact pipeline and store instances"
+                )
+            if reranker is not None and retriever.reranker is not reranker:
+                raise EvaluationExecutionError(
+                    "Supplied RerankingRetriever.reranker does not match reranker argument"
+                )
+            if reranker is None and retriever.reranker is not None:
+                reranker = retriever.reranker
+
+        if reranker is not None:
+            reranker_cfg = getattr(reranker, "config", None)
+            if reranker_cfg is not None and getattr(reranker_cfg, "enabled", True) is False:
+                raise EvaluationExecutionError(
+                    "Cannot initialize reranked evaluation with disabled RerankerConfig "
+                    "(enabled=False); use reranker=None for baseline mode"
+                )
+
         if not k_values:
             raise EvaluationExecutionError("k_values must not be empty")
         normalized_ks = tuple(
@@ -292,10 +504,10 @@ class RetrievalEvaluator:
                     f"model_load_ms must be a non-negative finite number, got {model_load_ms!r}"
                 )
 
-        # Fail closed if store wraps a StorageConfig pointing outside isolated DB.
+        # Fail closed if store wraps a StorageConfig pointing outside target isolated DB.
         store_config = getattr(store, "config", None)
         if isinstance(store_config, StorageConfig):
-            verify_isolated_eval_db_config(store_config)
+            _verify_target_db_config(store_config, target_profile=resolved_profile)
 
         self._pipeline = pipeline
         self._store = store
@@ -305,6 +517,8 @@ class RetrievalEvaluator:
         )
         self._reranker = reranker
         self._candidate_k = resolved_candidate_k
+        self._target_profile = resolved_profile
+        self._external_retriever = retriever
 
     def _embed_query_checked(self, query: str, case_id: str) -> Tuple[float, ...]:
         """Embed a query through EmbeddingPipeline and validate vector output."""
@@ -407,42 +621,96 @@ class RetrievalEvaluator:
                     f"Stage-1 similarity_score was modified after reranking for case '{case_id}'"
                 )
 
-    def _rerank_checked(
+    def _is_rerank_fallback_configured(self) -> bool:
+        """Return True only when the reranker config explicitly enables fallback_on_error."""
+        if self._reranker is None:
+            return False
+        cfg = getattr(self._reranker, "config", None)
+        return bool(getattr(cfg, "fallback_on_error", False))
+
+    def _retrieve_reranked_case(
         self,
-        query: str,
-        stage1_results: Sequence[Any],
         *,
-        top_k: Optional[int],
+        query: str,
+        org_id: str,
+        authorized_tiers: Sequence[str],
+        top_k: int,
+        candidate_k: int,
         case_id: str,
         check_full_preservation: bool,
-    ) -> Tuple[List[Any], float]:
-        """Run Stage-2 reranker fail-closed and enforce candidate-set invariance."""
+    ) -> Tuple[List[Any], TwoStageRetrievalResult]:
+        """Execute Stage-1 + Stage-2 retrieval via M8 RerankingRetriever fail-closed."""
         assert self._reranker is not None
+        store_adapter: Optional[_RecordingCheckedStoreAdapter] = None
+
         try:
-            batch = self._reranker.rerank(query, stage1_results, top_k=top_k)
-        except RerankerError as exc:
+            if self._external_retriever is not None:
+                two_stage = self._external_retriever.retrieve(
+                    query,
+                    org_id=org_id,
+                    authorized_tiers=authorized_tiers,
+                    top_k=top_k,
+                    candidate_k=candidate_k,
+                )
+            else:
+                embed_adapter = _CheckedEmbedderAdapter(self, case_id)
+                store_adapter = _RecordingCheckedStoreAdapter(self, case_id)
+                retriever = RerankingRetriever(
+                    pipeline=embed_adapter,
+                    store=store_adapter,
+                    reranker=self._reranker,
+                    default_candidate_k=candidate_k,
+                )
+                two_stage = retriever.retrieve(
+                    query,
+                    org_id=org_id,
+                    authorized_tiers=authorized_tiers,
+                    top_k=top_k,
+                    candidate_k=candidate_k,
+                )
+        except EvaluationExecutionError:
+            raise
+        except (EmbeddingError, StorageError, RerankerError, RerankerValidationError) as exc:
             raise EvaluationExecutionError(
-                f"Reranking failed for case '{case_id}': {exc}"
+                f"Reranked retrieval failed for case '{case_id}': {exc}"
             ) from exc
         except Exception as exc:
             raise EvaluationExecutionError(
-                f"Unexpected reranking error for case '{case_id}': {exc}"
+                f"Unexpected reranked retrieval error for case '{case_id}': {exc}"
             ) from exc
 
-        if stage1_results and not batch.reranked:
+        if (
+            two_stage.candidate_count > 0
+            and not two_stage.reranked
+            and not self._is_rerank_fallback_configured()
+        ):
             raise EvaluationExecutionError(
                 f"Evaluation case '{case_id}' received unreranked fallback results "
-                f"(fallback_reason={batch.fallback_reason!r}); strict reranking is required"
+                f"(fallback_reason={two_stage.fallback_reason!r}); strict reranking is required"
             )
 
         if check_full_preservation:
-            self._verify_candidate_set_preserved(
-                stage1_results,
-                batch.results,
-                case_id=case_id,
-            )
+            if store_adapter is not None:
+                self._verify_candidate_set_preserved(
+                    store_adapter.last_candidates,
+                    two_stage.results,
+                    case_id=case_id,
+                )
+            else:
+                if len(two_stage.results) != two_stage.candidate_count:
+                    raise EvaluationExecutionError(
+                        f"Candidate-set count mismatch after reranking for case '{case_id}': "
+                        f"expected {two_stage.candidate_count}, got {len(two_stage.results)}"
+                    )
+                expected_ranks = set(range(1, two_stage.candidate_count + 1))
+                if {r.original_rank for r in two_stage.results} != expected_ranks or {
+                    r.rerank_rank for r in two_stage.results
+                } != expected_ranks:
+                    raise EvaluationExecutionError(
+                        f"Candidate rank bijection violated after reranking for case '{case_id}'"
+                    )
 
-        return list(batch.results), float(batch.rerank_ms)
+        return list(two_stage.results), two_stage
 
     def _preflight_dataset_and_store(
         self,
@@ -465,6 +733,14 @@ class RetrievalEvaluator:
             )
 
         validate_dataset_against_manifest(dataset, manifest)
+
+        store_cfg = getattr(self._store, "config", None)
+        if self._target_profile == "m9_ingestion" and isinstance(self._store, PgVectorStore):
+            if not isinstance(store_cfg, StorageConfig):
+                raise EvaluationExecutionError(
+                    "Live M9 PgVectorStore requires a valid StorageConfig targeting port 5435"
+                )
+            verify_isolated_ingestion_db(store_cfg)
 
         try:
             total_count = self._store.get_chunk_count()
@@ -622,8 +898,8 @@ class RetrievalEvaluator:
         )
         retrieval_limit = max(self._k_values)
         stage1_limit = (
-            self._candidate_k
-            if (self._reranker is not None and self._candidate_k is not None)
+            max(retrieval_limit, self._candidate_k)
+            if self._candidate_k is not None
             else retrieval_limit
         )
 
@@ -631,23 +907,26 @@ class RetrievalEvaluator:
         if not self._skip_latency and dataset.quality_cases:
             warmup_case = dataset.quality_cases[0]
             warmup_t0 = time.perf_counter()
-            warmup_vec = self._embed_query_checked(
-                warmup_case.query, warmup_case.case_id
-            )
-            warmup_stage1 = self._query_similar_checked(
-                warmup_vec,
-                warmup_case.org_id,
-                warmup_case.authorized_tiers,
-                limit=stage1_limit if self._reranker is not None else retrieval_limit,
-                case_id=warmup_case.case_id,
-            )
             if self._reranker is not None:
-                self._rerank_checked(
-                    warmup_case.query,
-                    warmup_stage1,
+                self._retrieve_reranked_case(
+                    query=warmup_case.query,
+                    org_id=warmup_case.org_id,
+                    authorized_tiers=warmup_case.authorized_tiers,
                     top_k=self._latency_limit,
+                    candidate_k=stage1_limit,
                     case_id=warmup_case.case_id,
                     check_full_preservation=False,
+                )
+            else:
+                warmup_vec = self._embed_query_checked(
+                    warmup_case.query, warmup_case.case_id
+                )
+                self._query_similar_checked(
+                    warmup_vec,
+                    warmup_case.org_id,
+                    warmup_case.authorized_tiers,
+                    limit=retrieval_limit,
+                    case_id=warmup_case.case_id,
                 )
             warmup_ms = (time.perf_counter() - warmup_t0) * 1000.0
 
@@ -657,23 +936,38 @@ class RetrievalEvaluator:
         unverified_doc_leakage_count = 0
         cross_tenant_leakage_count = 0
         unauthorized_tier_leakage_count = 0
+        fallback_case_ids: List[str] = []
+        fallback_reasons: List[str] = []
 
         for case in dataset.quality_cases:
-            query_vector = self._embed_query_checked(case.query, case.case_id)
-            results = self._query_similar_checked(
-                query_vector,
-                case.org_id,
-                case.authorized_tiers,
-                limit=stage1_limit,
-                case_id=case.case_id,
-            )
+            case_reranked: bool = False
+            case_fallback_reason: Optional[str] = None
             if self._reranker is not None:
-                results, _ = self._rerank_checked(
-                    case.query,
-                    results,
-                    top_k=None,
+                results, two_stage = self._retrieve_reranked_case(
+                    query=case.query,
+                    org_id=case.org_id,
+                    authorized_tiers=case.authorized_tiers,
+                    top_k=stage1_limit,
+                    candidate_k=stage1_limit,
                     case_id=case.case_id,
                     check_full_preservation=True,
+                )
+                case_reranked = bool(two_stage.reranked)
+                case_fallback_reason = two_stage.fallback_reason
+                if two_stage.fallback_reason is not None or (
+                    two_stage.candidate_count > 0 and not two_stage.reranked
+                ):
+                    fallback_case_ids.append(case.case_id)
+                    if two_stage.fallback_reason:
+                        fallback_reasons.append(two_stage.fallback_reason)
+            else:
+                query_vector = self._embed_query_checked(case.query, case.case_id)
+                results = self._query_similar_checked(
+                    query_vector,
+                    case.org_id,
+                    case.authorized_tiers,
+                    limit=stage1_limit,
+                    case_id=case.case_id,
                 )
 
             case_unverified = 0
@@ -705,6 +999,8 @@ class RetrievalEvaluator:
                 snapshot_limit=retrieval_limit,
                 unverified_doc_leaks=case_unverified,
                 manifest=manifest,
+                reranked=case_reranked,
+                fallback_reason=case_fallback_reason,
             )
             per_case_results.append(q_result)
             if q_result.is_weak_or_failed:
@@ -716,40 +1012,40 @@ class RetrievalEvaluator:
             db_samples_ms: List[float] = []
             rerank_samples_ms: List[float] = []
             total_samples_ms: List[float] = []
-            lat_query_limit = (
-                stage1_limit if self._reranker is not None else self._latency_limit
-            )
 
             for _ in range(self._latency_rounds):
                 for case in dataset.quality_cases:
-                    t0 = time.perf_counter()
-                    q_vec = self._embed_query_checked(case.query, case.case_id)
-                    t1 = time.perf_counter()
-                    stage1_lat = self._query_similar_checked(
-                        q_vec,
-                        case.org_id,
-                        case.authorized_tiers,
-                        limit=lat_query_limit,
-                        case_id=case.case_id,
-                    )
-                    t2 = time.perf_counter()
-                    embed_ms = (t1 - t0) * 1000.0
-                    db_ms = (t2 - t1) * 1000.0
-                    rerank_ms = 0.0
                     if self._reranker is not None:
-                        self._rerank_checked(
-                            case.query,
-                            stage1_lat,
+                        _, lat_two_stage = self._retrieve_reranked_case(
+                            query=case.query,
+                            org_id=case.org_id,
+                            authorized_tiers=case.authorized_tiers,
                             top_k=self._latency_limit,
+                            candidate_k=stage1_limit,
                             case_id=case.case_id,
                             check_full_preservation=False,
                         )
-                        t3 = time.perf_counter()
-                        rerank_ms = (t3 - t2) * 1000.0
-                        rerank_samples_ms.append(rerank_ms)
-                    embed_samples_ms.append(embed_ms)
-                    db_samples_ms.append(db_ms)
-                    total_samples_ms.append(embed_ms + db_ms + rerank_ms)
+                        embed_samples_ms.append(lat_two_stage.embed_ms)
+                        db_samples_ms.append(lat_two_stage.db_ms)
+                        rerank_samples_ms.append(lat_two_stage.rerank_ms)
+                        total_samples_ms.append(lat_two_stage.total_ms)
+                    else:
+                        t0 = time.perf_counter()
+                        q_vec = self._embed_query_checked(case.query, case.case_id)
+                        t1 = time.perf_counter()
+                        self._query_similar_checked(
+                            q_vec,
+                            case.org_id,
+                            case.authorized_tiers,
+                            limit=self._latency_limit,
+                            case_id=case.case_id,
+                        )
+                        t2 = time.perf_counter()
+                        embed_ms = (t1 - t0) * 1000.0
+                        db_ms = (t2 - t1) * 1000.0
+                        embed_samples_ms.append(embed_ms)
+                        db_samples_ms.append(db_ms)
+                        total_samples_ms.append(embed_ms + db_ms)
 
             latency_result = QualityLatencyResult(
                 embed_ms=summarize_latencies(embed_samples_ms),
@@ -774,7 +1070,9 @@ class RetrievalEvaluator:
 
         store_cfg = getattr(self._store, "config", None)
         if isinstance(store_cfg, StorageConfig):
-            db_host, db_port, db_name = verify_isolated_eval_db_config(store_cfg)
+            db_host, db_port, db_name = _verify_target_db_config(
+                store_cfg, target_profile=self._target_profile
+            )
             db_target: Optional[Dict[str, Any]] = {
                 "host": db_host,
                 "port": db_port,
@@ -814,6 +1112,7 @@ class RetrievalEvaluator:
                 if self._reranker is not None
                 else "exact_cosine_scan"
             ),
+            "target_profile": self._target_profile,
             "execution_mode": execution_mode,
             "db_target": db_target,
             "k_values": list(self._k_values),
@@ -830,6 +1129,13 @@ class RetrievalEvaluator:
             run_metadata["candidate_k"] = stage1_limit
             run_metadata["reranker_model"] = str(reranker_model_name or "unknown")
             run_metadata["reranker_top_k_latency"] = self._latency_limit
+            run_metadata["rerank_fallback_configured"] = self._is_rerank_fallback_configured()
+            run_metadata["rerank_fallback_count"] = len(fallback_case_ids)
+            if fallback_case_ids:
+                run_metadata["rerank_fallback_case_ids"] = fallback_case_ids
+                run_metadata["rerank_fallback_reasons"] = sorted(set(fallback_reasons))
+        elif self._candidate_k is not None:
+            run_metadata["candidate_k"] = stage1_limit
 
         return QualityEvaluationResult(
             run_metadata=run_metadata,
@@ -888,21 +1194,24 @@ class RetrievalEvaluator:
 
         for sec_case in dataset.security_cases:
             if sec_case.case_kind == "retrieval_filter":
-                q_vec = self._embed_query_checked(sec_case.query, sec_case.case_id)
-                results = self._query_similar_checked(
-                    q_vec,
-                    sec_case.org_id,
-                    sec_case.authorized_tiers,
-                    limit=resolved_limit,
-                    case_id=sec_case.case_id,
-                )
                 if self._reranker is not None:
-                    results, _ = self._rerank_checked(
-                        sec_case.query,
-                        results,
-                        top_k=None,
+                    results, _ = self._retrieve_reranked_case(
+                        query=sec_case.query,
+                        org_id=sec_case.org_id,
+                        authorized_tiers=sec_case.authorized_tiers,
+                        top_k=resolved_limit,
+                        candidate_k=resolved_limit,
                         case_id=sec_case.case_id,
                         check_full_preservation=True,
+                    )
+                else:
+                    q_vec = self._embed_query_checked(sec_case.query, sec_case.case_id)
+                    results = self._query_similar_checked(
+                        q_vec,
+                        sec_case.org_id,
+                        sec_case.authorized_tiers,
+                        limit=resolved_limit,
+                        case_id=sec_case.case_id,
                     )
 
                 auth_set = frozenset(sec_case.authorized_tiers)
@@ -1059,6 +1368,81 @@ class RetrievalEvaluator:
             all_passed=all_passed,
             cases=tuple(case_results),
         )
+
+
+def evaluate_baseline_and_reranked(
+    *,
+    dataset: EvalDataset,
+    manifest: CorpusManifest,
+    pipeline: QueryEmbeddingProtocol,
+    store: RetrievalStoreProtocol,
+    reranker: BaseRerankerClient,
+    k_values: Sequence[int] = VALID_K_VALUES,
+    candidate_k: int = 20,
+    target_profile: str = DEFAULT_TARGET_PROFILE,
+    latency_rounds: int = 0,
+    latency_limit: int = 5,
+    skip_latency: bool = True,
+    model_load_ms: Optional[float] = None,
+    include_security: bool = False,
+) -> PairedEvaluationResult:
+    """Execute a fair paired comparison of Baseline (M5+M6) vs Reranked (M8 RerankingRetriever)."""
+    if reranker is None or not isinstance(reranker, BaseRerankerClient):
+        raise EvaluationExecutionError(
+            "reranker must be a BaseRerankerClient instance for paired evaluation"
+        )
+    resolved_candidate_k = _validate_positive_int(candidate_k, "candidate_k")
+
+    baseline_eval = RetrievalEvaluator(
+        pipeline=pipeline,
+        store=store,
+        k_values=k_values,
+        latency_rounds=latency_rounds,
+        latency_limit=latency_limit,
+        skip_latency=skip_latency,
+        model_load_ms=model_load_ms,
+        reranker=None,
+        candidate_k=resolved_candidate_k,
+        target_profile=target_profile,
+    )
+    reranked_eval = RetrievalEvaluator(
+        pipeline=pipeline,
+        store=store,
+        k_values=k_values,
+        latency_rounds=latency_rounds,
+        latency_limit=latency_limit,
+        skip_latency=skip_latency,
+        model_load_ms=model_load_ms,
+        reranker=reranker,
+        candidate_k=resolved_candidate_k,
+        target_profile=target_profile,
+    )
+
+    baseline_q = baseline_eval.evaluate_quality(dataset, manifest)
+    reranked_q = reranked_eval.evaluate_quality(dataset, manifest)
+    baseline_summary = {
+        "run_metadata": dict(baseline_q.run_metadata),
+        "overall_metrics": _round_aggregated_slice(baseline_q.overall_metrics),
+    }
+    comparison = compute_baseline_comparison(baseline_summary, reranked_q)
+
+    sec_base: Optional[SecurityEvaluationResult] = None
+    sec_rerank: Optional[SecurityEvaluationResult] = None
+    if include_security:
+        sec_base = baseline_eval.evaluate_security(
+            dataset, manifest, limit=resolved_candidate_k
+        )
+        sec_rerank = reranked_eval.evaluate_security(
+            dataset, manifest, limit=resolved_candidate_k
+        )
+
+    return PairedEvaluationResult(
+        baseline=baseline_q,
+        reranked=reranked_q,
+        comparison=comparison,
+        security_baseline=sec_base,
+        security_reranked=sec_rerank,
+    )
 
 
 def run_quality_evaluation_from_paths(

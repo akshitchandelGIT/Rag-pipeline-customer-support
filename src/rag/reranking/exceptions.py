@@ -20,17 +20,17 @@ class RerankerValidationError(RerankerError):
     """Raised when caller inputs (query, candidates, top_k) fail pre-flight validation."""
 
 
-class RerankerConnectionError(RerankerError):
-    """Raised when the reranking service is unreachable or returns 5xx after retries."""
-
-
 class RerankerTimeoutError(RerankerError):
-    """Raised when HTTP connect or read timeout is exceeded."""
-
-
-class RerankerAuthError(RerankerError):
-    """Raised on HTTP 401/403 authentication failure with the reranking service."""
+    """Raised when bounded inference concurrency slot acquisition times out."""
 
 
 class RerankerResponseError(RerankerError):
-    """Raised when service payload fails schema, integrity, count, or index validation."""
+    """Raised when reranker scoring output fails integrity, count, or index validation."""
+
+
+class RerankerUnavailableError(RerankerError):
+    """Raised when the internal cross-encoder model cannot be loaded or is not ready."""
+
+
+class RerankerInferenceError(RerankerError):
+    """Raised when internal cross-encoder scoring fails or produces non-finite logits."""

@@ -33,3 +33,10 @@ Record decisions with date, status (proposed/accepted/rejected/superseded), cont
   2. Database ingestion cannot rely on `ON CONFLICT (id) DO UPDATE` for re-ingestion; must use atomic transactional document-level replacement.
   3. Tests assert valid UUID v4 generation and uniqueness within batches rather than deterministic hash-matching.
   4. M4/M5 embedding models and pipelines remain unaffected.
+
+## D-005 — Internalize Reranking Under `src/rag/reranking/`
+- Status: Accepted (Implemented in M10 Stages 6A–6C)
+- Date: 2026-12-11
+- Context: Following senior developer review, reranking belongs inside `src/rag/reranking/` alongside `src/rag/chunking/`, `src/rag/embeddings/`, and `src/rag/storage/`. Stage 5 established the baseline against the separate `services/reranking-service/` microservice, and Stage 6B verified `0.000000000000` score delta and identical Quality/Security metrics with in-process execution.
+- Decision: Move cross-encoder inference directly into `CrossEncoderRerankerClient` inside `src/rag/reranking/client.py`, wire active evaluation callers (`src/rag/evaluation/cli.py`, `scripts/run_m10_evaluation.py`) to `CrossEncoderRerankerClient`, and retire `HttpRerankerClient` and `services/reranking-service/`.
+- Consequences: Zero HTTP hop, no separate FastAPI reranking service or port `8001` process, unified `RAG_RERANKER_*` configuration, preserved M8/M10 historical evaluation artifacts, and direct symmetry with `SentenceTransformerEmbeddingClient` (`M5`). Tracked as resolved in `ARCH-FU-01` (`docs/STATUS.md`).

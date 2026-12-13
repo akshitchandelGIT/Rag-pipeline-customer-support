@@ -292,6 +292,68 @@ def _format_content_excerpt(raw_content: str, max_chars: int = 240) -> str:
     return collapsed[: max_chars - 3].rstrip() + "..."
 
 
+def _build_snapshot_item(
+    r: RetrievedChunkProtocol,
+    *,
+    rank: int,
+    chunk_grades: Mapping[Tuple[str, int], int],
+    doc_grades: Mapping[str, int],
+    manifest: Optional[CorpusManifest],
+) -> RetrievedItemSnapshot:
+    """Build one RetrievedItemSnapshot preserving Stage-1 and Stage-2 telemetry."""
+    raw_chunk_id = getattr(r, "chunk_id", None)
+    chunk_id = (
+        str(raw_chunk_id).strip()
+        if isinstance(raw_chunk_id, str) and raw_chunk_id.strip()
+        else None
+    )
+    raw_retrieval_score = getattr(r, "retrieval_score", None)
+    retrieval_score = float(
+        raw_retrieval_score if raw_retrieval_score is not None else r.similarity_score
+    )
+    raw_rerank_score = getattr(r, "rerank_score", None)
+    rerank_score = (
+        float(raw_rerank_score)
+        if raw_rerank_score is not None and not isinstance(raw_rerank_score, bool)
+        else None
+    )
+    raw_orig_rank = getattr(r, "original_rank", None)
+    original_rank = (
+        int(raw_orig_rank)
+        if isinstance(raw_orig_rank, int) and not isinstance(raw_orig_rank, bool)
+        else rank
+    )
+    raw_rerank_rank = getattr(r, "rerank_rank", None)
+    rerank_rank = (
+        int(raw_rerank_rank)
+        if isinstance(raw_rerank_rank, int) and not isinstance(raw_rerank_rank, bool)
+        else None
+    )
+    heading_path = (
+        manifest.chunks[(r.document_id, r.chunk_index)].heading_path
+        if manifest is not None
+        and (r.document_id, r.chunk_index) in manifest.chunks
+        else ()
+    )
+    return RetrievedItemSnapshot(
+        document_id=r.document_id,
+        chunk_index=r.chunk_index,
+        title=r.title,
+        access_level=r.access_level,
+        similarity_score=float(r.similarity_score),
+        rank=rank,
+        chunk_relevant_grade=chunk_grades.get((r.document_id, r.chunk_index), 0),
+        document_relevant=r.document_id in doc_grades,
+        heading_path=heading_path,
+        content_excerpt=_format_content_excerpt(getattr(r, "content", "")),
+        chunk_id=chunk_id,
+        retrieval_score=retrieval_score,
+        rerank_score=rerank_score,
+        original_rank=original_rank,
+        rerank_rank=rerank_rank,
+    )
+
+
 def evaluate_query_results(
     case: EvalCase,
     results: Sequence[RetrievedChunkProtocol],
@@ -300,6 +362,8 @@ def evaluate_query_results(
     snapshot_limit: int = 5,
     unverified_doc_leaks: int = 0,
     manifest: Optional[CorpusManifest] = None,
+    reranked: Optional[bool] = None,
+    fallback_reason: Optional[str] = None,
 ) -> QueryEvalResult:
     """Compute chunk-level, document-level, and diagnostic metrics for one EvalCase."""
     if not k_values:
@@ -346,22 +410,12 @@ def evaluate_query_results(
             failure_reasons.append("chunk_mrr_at_5_below_0.5")
 
     snapshots = tuple(
-        RetrievedItemSnapshot(
-            document_id=r.document_id,
-            chunk_index=r.chunk_index,
-            title=r.title,
-            access_level=r.access_level,
-            similarity_score=float(r.similarity_score),
+        _build_snapshot_item(
+            r,
             rank=idx + 1,
-            chunk_relevant_grade=chunk_grades.get((r.document_id, r.chunk_index), 0),
-            document_relevant=r.document_id in doc_grades,
-            heading_path=(
-                manifest.chunks[(r.document_id, r.chunk_index)].heading_path
-                if manifest is not None
-                and (r.document_id, r.chunk_index) in manifest.chunks
-                else ()
-            ),
-            content_excerpt=_format_content_excerpt(getattr(r, "content", "")),
+            chunk_grades=chunk_grades,
+            doc_grades=doc_grades,
+            manifest=manifest,
         )
         for idx, r in enumerate(eval_window[:snapshot_limit])
     )
@@ -387,6 +441,8 @@ def evaluate_query_results(
         expected_document_ids=case.expected_document_ids,
         expected_chunks=case.expected_chunks,
         expected_passages=case.expected_passages,
+        reranked=reranked,
+        fallback_reason=fallback_reason,
     )
 
 

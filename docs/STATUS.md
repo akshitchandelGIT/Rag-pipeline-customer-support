@@ -1,7 +1,7 @@
 # Project Status
 
 ## Current milestone
-Milestone M9 — Independent PDF Document Ingestion Pipeline & FastAPI Service (Stages 1–5 Complete & Audited on `feature/m9-document-ingestion`; `314` M1–M8 tests + `51` offline M9 tests verified with the live 5-doc / 71-chunk M9 dataset preserved intact + `16` isolated reranking service tests; ready for PR review).
+Milestone M10 — Live M9 PDF Retrieval/Reranking Validation & Internal Reranker Consolidation (Stages 1–6C Complete on `feature/m10-retrieval-reranking-validation`; verified against isolated read-only port `5435` DB `5` docs / `71` chunks, with M7 `5434` and historical M8/M10 artifacts preserved; ready for review).
 
 ## Completed
 - Local repository initialized and remote configured.
@@ -136,10 +136,17 @@ Milestone M9 — Independent PDF Document Ingestion Pipeline & FastAPI Service (
   - **Stage 4 (Durable Job Queue, Worker & Recovery):** Implemented `IngestionJobRepository` (`jobs.py`) with `pg_advisory_xact_lock`, `Idempotency-Key`, `FOR UPDATE SKIP LOCKED`, heartbeats, stale-lease recovery, exponential-backoff retries, deletion guard, and Option A single-transaction atomic commit alongside `IngestionWorker` (`worker.py`).
   - **Stage 5 (FastAPI Service, Audit Remediations, Local Ops & Documentation):** Added approved `fastapi`, `uvicorn[standard]`, `pydantic`, `python-multipart` dependencies; implemented `src/rag/api/` (`POST /v1/ingestion/documents`, `GET /v1/ingestion/jobs/{job_id}`, `GET /v1/ingestion/documents/{document_id}`, `DELETE /v1/ingestion/documents/{document_id}`, `/health/live`, `/health/ready`, plus development-only Swagger `/docs` with mandatory token/RBAC checks); added offline RBAC/validation and live port-`5435` E2E tests (`tests/test_m9_ingestion.py`, `62` total tests with isolated cross-tenant org checks); added `scripts/start-ingestion.sh` / `scripts/stop-ingestion.sh`; verified multi-tenant M9 corpus expansion (`5` completed PDFs, `71` active 384-d chunks across Org A, Org B, and all three tiers on port `5435`); authored `docs/design/09-document-ingestion.md` and synchronized tracking docs.
 
+- **Milestone M10 (Live M9 PDF Retrieval & Reranking Validation + Internal Reranker Consolidation, Stages 1–6C Complete):**
+  - **Stage 1 (Isolated Ingestion DB Guard & Corpus Manifest):** Added `REQUIRED_INGESTION_TABLES`, `verify_isolated_ingestion_db_config`, `verify_isolated_ingestion_db` (port `5435`, `READ ONLY`), and `load_ingestion_corpus_manifest()` (`src/rag/evaluation/{runner,dataset}.py`, `tests/test_m10_stage1_ingestion_manifest.py`).
+  - **Stage 2 (Paired Evaluation & Telemetry):** Extended `RetrievedItemSnapshot` (`chunk_id`, `retrieval_score`, `rerank_score`, `original_rank`, `rerank_rank`), `QueryEvalResult`, and `PairedEvaluationResult`; added `evaluate_baseline_and_reranked(..., target_profile="m9_ingestion")` (`tests/test_m10_stage2_reranking_telemetry.py`).
+  - **Stage 3 (M9 PDF Evaluation Dataset):** Authored `eval/datasets/m9_pdf_eval_v1.json` (`22` quality queries + `14` security checks covering all `5` PDFs, `2` orgs, and `3` access tiers) validated against live M9 manifest (`tests/test_m10_stage3_dataset.py`).
+  - **Stage 4 (Dynamic HTML Inspection Report):** Modernized `src/rag/evaluation/inspection.py` with dynamic metric deltas, dynamic tenant labels, Stage-1 miss detection, precision metrics, missing-vs-zero rerank display, and optional Security Gate & Latency Telemetry cards (`tests/test_m10_stage4_inspection.py`).
+  - **Stage 5 (Live M9 Baseline vs. Reranked Evaluation):** Executed read-only on `127.0.0.1:5435/rag_ingestion_db` (`5` docs / `71` chunks unchanged): Baseline $\rightarrow$ Reranked `HR@1` `0.8182 -> 0.9545`, `Recall@5` `0.9545 -> 0.9773`, `MRR@5` `0.9015 -> 0.9773`, `nDCG@5` `0.8261 -> 0.9518`, `Mean Passage Hit@5` `0.9545 -> 0.9848`, `14/14` Mode A security pass, and interactive inspection report (`eval/reports/m10_reranked/reranking_inspection.html`).
+  - **Stages 6A–6C (Reranking Architecture Consolidation, `D-005`):** Implemented internal `CrossEncoderRerankerClient` in `src/rag/reranking/client.py`, wired `src/rag/evaluation/cli.py` and `scripts/run_m10_evaluation.py` with verified `0.000000000000` logit/metric parity against Stage 5, and retired `HttpRerankerClient`, `--reranker-url`, port `8001` references, and `services/reranking-service/` (`tests/test_m10_stage6a_internal_reranker.py`, `tests/test_m10_stage6b_caller_wiring.py`).
+
 ## Not yet done
-- PR creation/review and authorized merge of `feature/m9-document-ingestion` into `main` when approved.
 - Shared backend DB Alembic migration promoting `ingestion_jobs` DDL/RLS from `docker/init-ingestion-db.sql` and configuring a `BYPASSRLS` / `SECURITY DEFINER` worker role (`SPEC-09` §6.1).
-- Milestone M10+: M6 retrieval + M8 reranking evaluation against M9-ingested PDF documents on port `5435`, followed by Stage-1 retrieval recall improvements (`M8-FU-01`/`M8-FU-02`), `M8-FU-03` unanswerable calibration, HNSW/ANN indexing (`M6-FU-02`), and backend/MCP/LangGraph integration.
+- Future retrieval milestones: Stage-1 retrieval recall improvements (`M8-FU-01`/`M8-FU-02`), `M8-FU-03` unanswerable calibration, HNSW/ANN indexing (`M6-FU-02`), and backend/MCP/LangGraph integration.
 
 ## Deferred Items & Follow-Up Register
 Tracked in `docs/design/06-database-pgvector-storage.md` §12, `docs/experiments/07-baseline-retrieval-evaluation.md`, `docs/design/08-reranking-service.md`, and `docs/experiments/08-reranking-evaluation.md`:
@@ -150,9 +157,10 @@ Tracked in `docs/design/06-database-pgvector-storage.md` §12, `docs/experiments
 - **M8-FU-01 (Open for M9):** Stage-1 `candidate_k=20` recall boundary — chunks ranked outside Stage-1 top 20 (e.g., `EVAL-ORGB-011` missing sub-chunk at DB rank `#21`, `cos=0.2758`) cannot be recovered by Stage-2 reranking alone; address in M9 via hybrid BM25+dense fusion or expanded `candidate_k`.
 - **M8-FU-02 (Open for M9):** Evidence-based `Top-7` default decision — M8 empirical evaluation recommends `Top-7` (`43/45` relevant chunks, `HR@7=0.9643`) over `Top-5` (`41/45`), while keeping production defaults unchanged until M9 integration/approval.
 - **M8-FU-03 (Open for M9+):** Unanswerable query evaluation and confidence calibration — raw MS MARCO logits are uncalibrated across query lengths, and adversarial unanswerable cases / abstention confidence thresholds remain unimplemented and deferred to M9+.
+- **ARCH-FU-01 (Resolved in M10 Stages 6A–6C, `D-005`):** Consolidated cross-encoder reranking directly inside `src/rag/reranking/` (`CrossEncoderRerankerClient`), verified exact parity against M10 Stage 5 baseline, and retired `HttpRerankerClient` and `services/reranking-service/`.
 
 ## Next milestone action
-Open/review PR for Milestone M9 (`feature/m9-document-ingestion`, after authorized commit), then begin Milestone M10 (M6 retrieval + M8 reranking evaluation over the 5-document / 71-chunk M9 corpus on port `5435`).
+Review and approve `feature/m10-retrieval-reranking-validation` for commit/PR, then proceed to next planned retrieval/hybrid-search or orchestrator integration work.
 
 ## Active external dependency
 - Shared Contract Synchronization: Informational note in `docs/PROJECT_CONTEXT.md` §Shared contract can be aligned with `docs/CONTRACTS.md` §5 by contract owner.

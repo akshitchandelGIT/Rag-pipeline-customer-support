@@ -1,29 +1,35 @@
-"""Base reranker contract, authoritative reconstruction, mock client, and HTTP client.
-
-Milestone M8 Stage 1 + Stage 3 deliverable grounded in:
-- docs/specs/SPEC-08-reranking-service.md (§4.3, §6, §7, §13, §14, §15, §18)
-- docs/plans/08-reranking-service-plan.md
-"""
+"""Base reranker contract, authoritative reconstruction, mock client, and internal CrossEncoder client."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import nullcontext
+import gc
 import logging
 import math
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 import uuid
 
-import httpx
+try:
+    import torch
+    from sentence_transformers import CrossEncoder
+
+    HAS_CROSS_ENCODER = True
+except ImportError:
+    torch = None
+    CrossEncoder = None
+    HAS_CROSS_ENCODER = False
 
 from src.rag.reranking.exceptions import (
-    RerankerAuthError,
     RerankerConfigError,
-    RerankerConnectionError,
     RerankerError,
+    RerankerInferenceError,
     RerankerResponseError,
     RerankerTimeoutError,
+    RerankerUnavailableError,
     RerankerValidationError,
 )
 from src.rag.reranking.models import (
@@ -38,8 +44,6 @@ logger = logging.getLogger(__name__)
 
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 _VALID_MOCK_MODES = frozenset({"token_overlap", "reverse", "identity"})
-_RETRYABLE_STATUS_CODES = frozenset({502, 503, 504})
-DEFAULT_HTTP_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
 
 # -----------------------------------------------------------------------------
@@ -207,7 +211,12 @@ def _handle_rerank_exception(
 ) -> RerankBatchResult:
     """Apply Decision A: only transient timeout/connection errors may fall back when opted in."""
     if config.fallback_on_error and isinstance(
-        exc, (RerankerTimeoutError, RerankerConnectionError)
+        exc,
+        (
+            RerankerTimeoutError,
+            RerankerUnavailableError,
+            RerankerInferenceError,
+        ),
     ):
         logger.warning(
             "Reranker fallback activated on transient error.",
@@ -412,25 +421,25 @@ class MockRerankerClient(BaseRerankerClient):
 
 
 # -----------------------------------------------------------------------------
-# HTTP Client Using httpx (SPEC-08 §4.3, §6, §7, §13, Stage 3)
+# In-Process Cross-Encoder Client (M10 Stage 6 Consolidation)
 # -----------------------------------------------------------------------------
 
 
-class HttpRerankerClient(BaseRerankerClient):
-    """HTTP client communicating with the independent FastAPI reranking service via httpx.
+class CrossEncoderRerankerClient(BaseRerankerClient):
+    """Direct in-process CrossEncoder reranking client reusing M8 inference logic.
 
-    Enforces connection pooling, separate connect/read timeouts, bounded transient
-    retries, minimal wire payload ({query, top_k, candidates: [{candidate_index, content}]}),
-    fail-closed candidate-index verification, and authoritative local reconstruction.
+    Mirrors SentenceTransformerEmbeddingClient lifecycle (`load_model()`, `unload_model()`,
+    `is_loaded`) while preserving M8's Identity raw-logit scoring, `only_second` truncation,
+    bounded concurrency, deterministic tie-breaking, Decision A fallback, and authoritative
+    KBArticleResult reconstruction.
     """
 
     def __init__(
         self,
         config: Optional[RerankerConfig] = None,
         *,
-        client: Optional[httpx.Client] = None,
-        transport: Optional[httpx.BaseTransport] = None,
-        model_name: str = DEFAULT_HTTP_MODEL_NAME,
+        local_files_only: Optional[bool] = None,
+        cross_encoder: Optional[Any] = None,
     ) -> None:
         if config is None:
             config = RerankerConfig()
@@ -438,64 +447,19 @@ class HttpRerankerClient(BaseRerankerClient):
             raise RerankerConfigError(
                 f"config must be RerankerConfig, got {type(config).__name__}"
             )
-        if client is not None and transport is not None:
-            raise RerankerConfigError(
-                "Provide either an explicit httpx.Client or transport, not both"
-            )
-        if client is not None and not isinstance(client, httpx.Client):
-            raise RerankerConfigError(
-                f"client must be an instance of httpx.Client, got {type(client).__name__}"
-            )
-        if transport is not None and not isinstance(transport, httpx.BaseTransport):
-            raise RerankerConfigError(
-                f"transport must be an instance of httpx.BaseTransport, got {type(transport).__name__}"
-            )
-        if not isinstance(model_name, str) or not model_name.strip():
-            raise RerankerConfigError("model_name must be a non-empty string")
+        if local_files_only is not None and not isinstance(local_files_only, bool):
+            raise RerankerConfigError("local_files_only must be a boolean")
 
         self._config = config
-        self._model_name = model_name.strip()
-        self._transport = transport
-        self._client: Optional[httpx.Client] = client
-        self._owns_client: bool = client is None
-
-    def _get_client(self) -> httpx.Client:
-        if self._client is None:
-            timeout = httpx.Timeout(
-                timeout=self._config.read_timeout_seconds,
-                connect=self._config.connect_timeout_seconds,
-                read=self._config.read_timeout_seconds,
-                write=self._config.read_timeout_seconds,
-                pool=self._config.connect_timeout_seconds,
-            )
-            limits = httpx.Limits(
-                max_keepalive_connections=10,
-                max_connections=20,
-            )
-            kwargs: Dict[str, Any] = {
-                "base_url": self._config.base_url,
-                "timeout": timeout,
-                "limits": limits,
-            }
-            if self._transport is not None:
-                kwargs["transport"] = self._transport
-            self._client = httpx.Client(**kwargs)
-        return self._client
-
-    def close(self) -> None:
-        """Close owned httpx.Client connection pool."""
-        if self._client is not None and self._owns_client:
-            try:
-                self._client.close()
-            finally:
-                self._client = None
-
-    def __enter__(self) -> HttpRerankerClient:
-        self._get_client()
-        return self
-
-    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
-        self.close()
+        self._local_files_only = (
+            local_files_only
+            if local_files_only is not None
+            else config.local_files_only
+        )
+        self._cross_encoder: Optional[Any] = cross_encoder
+        self._ready: bool = cross_encoder is not None
+        self._load_lock = threading.Lock()
+        self._semaphore = threading.BoundedSemaphore(config.max_concurrent_requests)
 
     @property
     def config(self) -> RerankerConfig:
@@ -503,165 +467,236 @@ class HttpRerankerClient(BaseRerankerClient):
         return self._config
 
     @property
+    def is_loaded(self) -> bool:
+        """Return True when CrossEncoder weights are resident and ready."""
+        return self._ready and self._cross_encoder is not None
+
+    @property
     def model_name(self) -> str:
-        """Configured or last server-reported reranker model identifier."""
-        return self._model_name
+        """Configured cross-encoder model identifier."""
+        return self._config.model_name
 
-    def _build_headers(self, request_id: str) -> Dict[str, str]:
-        headers = {"X-Request-ID": request_id}
-        if self._config.api_key:
-            headers["Authorization"] = f"Bearer {self._config.api_key}"
-        return headers
+    @property
+    def device(self) -> str:
+        """Target inference device."""
+        return self._config.device
 
-    @staticmethod
-    def _extract_safe_error_code(response: httpx.Response) -> str:
-        try:
-            body = response.json()
-        except ValueError:
-            return f"HTTP_{response.status_code}"
-        if isinstance(body, dict) and isinstance(body.get("error"), dict):
-            code = body["error"].get("code")
-            if isinstance(code, str) and code.strip():
-                return code.strip()
-        return f"HTTP_{response.status_code}"
+    @property
+    def max_length(self) -> int:
+        """Configured maximum sequence token length."""
+        return self._config.max_length
 
     def health_check(self) -> bool:
-        """Check GET /health/ready without throwing or leaking secrets."""
-        try:
-            resp = self._get_client().get("/health/ready")
-            if resp.status_code != 200:
-                return False
-            data = resp.json()
-            return isinstance(data, dict) and data.get("status") == "ready"
-        except (httpx.HTTPError, ValueError):
-            return False
+        """Return True when the in-process model is loaded and ready."""
+        return self.is_loaded
 
-    def _dispatch_with_retries(
-        self,
-        payload: Dict[str, Any],
-        headers: Dict[str, str],
-        *,
-        request_id: str,
-    ) -> httpx.Response:
-        client = self._get_client()
-        max_attempts = self._config.max_retries + 1
+    def load_model(self) -> None:
+        """Idempotently load CrossEncoder weights with Identity activation and run warmup."""
+        if self.is_loaded:
+            return
 
-        for attempt in range(max_attempts):
+        with self._load_lock:
+            if self.is_loaded:
+                return
+
+            if self._cross_encoder is not None:
+                self._ready = True
+                return
+
+            if not HAS_CROSS_ENCODER or CrossEncoder is None or torch is None:
+                raise RerankerUnavailableError(
+                    "CrossEncoder dependencies (sentence-transformers / torch) are not installed."
+                )
+
             try:
-                resp = client.post("/v1/rerank", json=payload, headers=headers)
-            except httpx.TimeoutException as exc:
-                if attempt + 1 < max_attempts:
-                    self._sleep_backoff(attempt)
-                    continue
-                raise RerankerTimeoutError(
-                    f"Reranking request timed out ({type(exc).__name__})."
+                ce = CrossEncoder(
+                    self._config.model_name,
+                    max_length=self._config.max_length,
+                    device=self._config.device,
+                    local_files_only=self._local_files_only,
+                    default_activation_function=torch.nn.Identity(),
+                )
+                ce.model.eval()
+                self._cross_encoder = ce
+                self._ready = True
+                self._score_pairs(
+                    "warmup query",
+                    ["warmup passage"],
+                    request_id="startup-warmup",
+                )
+            except RerankerValidationError:
+                self._clear_model_unlocked()
+                raise
+            except (RerankerUnavailableError, RerankerInferenceError):
+                self._clear_model_unlocked()
+                raise
+            except Exception as exc:
+                self._clear_model_unlocked()
+                raise RerankerUnavailableError(
+                    f"Failed to load reranking model '{self._config.model_name}' "
+                    f"(local_files_only={self._local_files_only}): {type(exc).__name__}"
                 ) from exc
-            except httpx.TransportError as exc:
-                if attempt + 1 < max_attempts:
-                    self._sleep_backoff(attempt)
-                    continue
-                raise RerankerConnectionError(
-                    f"Failed to connect to reranking service ({type(exc).__name__})."
-                ) from exc
 
-            if resp.status_code == 200:
-                return resp
+    def _clear_model_unlocked(self) -> None:
+        self._ready = False
+        self._cross_encoder = None
+        gc.collect()
 
-            if resp.status_code in _RETRYABLE_STATUS_CODES:
-                if attempt + 1 < max_attempts:
-                    self._sleep_backoff(attempt)
-                    continue
-                safe_code = self._extract_safe_error_code(resp)
-                raise RerankerConnectionError(
-                    f"Reranking service unavailable (HTTP {resp.status_code}: {safe_code})."
-                )
+    def unload_model(self) -> None:
+        """Release model weights from memory and mark client unready."""
+        with self._load_lock:
+            self._clear_model_unlocked()
 
-            if resp.status_code in (401, 403):
-                raise RerankerAuthError(
-                    f"Reranking service authentication failed (HTTP {resp.status_code})."
-                )
-
-            if resp.status_code in (400, 422):
-                safe_code = self._extract_safe_error_code(resp)
-                raise RerankerResponseError(
-                    f"Reranking service rejected request (HTTP {resp.status_code}: {safe_code})."
-                )
-
-            if resp.status_code >= 500:
-                safe_code = self._extract_safe_error_code(resp)
-                raise RerankerConnectionError(
-                    f"Reranking service server error (HTTP {resp.status_code}: {safe_code})."
-                )
-
-            raise RerankerResponseError(
-                f"Unexpected HTTP status {resp.status_code} from reranking service."
+    def _validate_bounds(
+        self,
+        cleaned_query: str,
+        auth_candidates: Tuple[KBArticleResult, ...],
+        top_k: Optional[int],
+    ) -> None:
+        if len(cleaned_query) > self._config.max_query_chars:
+            raise RerankerValidationError(
+                f"query exceeds maximum length of {self._config.max_query_chars} characters."
             )
-
-        raise RerankerConnectionError("Reranking retries exhausted.")
-
-    def _sleep_backoff(self, attempt: int) -> None:
-        if self._config.retry_backoff_seconds > 0.0:
-            time.sleep(self._config.retry_backoff_seconds * (2**attempt))
+        if len(auth_candidates) > self._config.max_candidates:
+            raise RerankerValidationError(
+                f"candidates count exceeds maximum of {self._config.max_candidates}."
+            )
+        if top_k is not None and top_k > self._config.max_candidates:
+            raise RerankerValidationError(
+                f"top_k exceeds maximum of {self._config.max_candidates}."
+            )
+        for idx, cand in enumerate(auth_candidates):
+            if len(cand.content) > self._config.max_content_chars:
+                raise RerankerValidationError(
+                    f"candidates[{idx}].content exceeds maximum length of "
+                    f"{self._config.max_content_chars} characters."
+                )
 
     @staticmethod
-    def _parse_wire_response(
-        resp: httpx.Response,
+    def _extract_raw_logits(logits_tensor: Any) -> List[float]:
+        """Extract scalar raw logits regardless of (B,) or (B, 1) tensor shape."""
+        if hasattr(logits_tensor, "detach"):
+            logits_tensor = logits_tensor.detach()
+        if hasattr(logits_tensor, "cpu"):
+            logits_tensor = logits_tensor.cpu()
+        if hasattr(logits_tensor, "tolist"):
+            raw = logits_tensor.tolist()
+        else:
+            raw = list(logits_tensor)
+
+        scores: List[float] = []
+        for item in raw:
+            val = item[0] if isinstance(item, (list, tuple)) else item
+            fval = float(val)
+            if not math.isfinite(fval):
+                raise RerankerInferenceError("Model produced non-finite rerank score.")
+            scores.append(fval)
+        return scores
+
+    def _score_pairs(
+        self,
+        query: str,
+        contents: Sequence[str],
         *,
-        fallback_request_id: str,
-        default_model_name: str,
-    ) -> Tuple[Optional[str], str, int, int, Tuple[RerankItemScore, ...]]:
-        try:
-            data = resp.json()
-        except ValueError as exc:
-            raise RerankerResponseError("Reranking service returned invalid JSON.") from exc
+        request_id: str,
+    ) -> List[float]:
+        """Compute raw logits preserving 100% of query tokens via truncation='only_second'."""
+        ce = self._cross_encoder
+        if not self._ready or ce is None:
+            raise RerankerUnavailableError("Reranking model is not loaded.")
 
-        if not isinstance(data, dict):
-            raise RerankerResponseError("Reranking service JSON root must be an object.")
+        content_list = list(contents)
+        if not content_list:
+            return []
 
-        candidate_count = data.get("candidate_count")
-        returned_count = data.get("returned_count")
-        raw_results = data.get("results")
-        raw_model = data.get("model_name")
-        raw_req_id = data.get("request_id")
-
-        if isinstance(candidate_count, bool) or not isinstance(candidate_count, int):
-            raise RerankerResponseError("Response candidate_count must be an integer.")
-        if isinstance(returned_count, bool) or not isinstance(returned_count, int):
-            raise RerankerResponseError("Response returned_count must be an integer.")
-        if not isinstance(raw_results, list):
-            raise RerankerResponseError("Response results must be a list.")
-
-        model_name = (
-            raw_model.strip()
-            if isinstance(raw_model, str) and raw_model.strip()
-            else default_model_name
-        )
-        req_id = (
-            raw_req_id.strip()
-            if isinstance(raw_req_id, str) and raw_req_id.strip()
-            else fallback_request_id
-        )
-
-        scored_items: List[RerankItemScore] = []
-        for idx, item in enumerate(raw_results):
-            if not isinstance(item, dict):
-                raise RerankerResponseError(
-                    f"Response results[{idx}] must be an object."
-                )
-            for key in ("candidate_index", "rerank_score", "rerank_rank"):
-                if key not in item:
-                    raise RerankerResponseError(
-                        f"Response results[{idx}] is missing required field '{key}'."
-                    )
-            scored_items.append(
-                RerankItemScore(
-                    candidate_index=item["candidate_index"],
-                    rerank_score=item["rerank_score"],
-                    rerank_rank=item["rerank_rank"],
-                )
+        acquired = self._semaphore.acquire(timeout=self._config.queue_timeout_seconds)
+        if not acquired:
+            raise RerankerTimeoutError(
+                "Cross-encoder inference busy; concurrency limit reached."
             )
 
-        return req_id, model_name, candidate_count, returned_count, tuple(scored_items)
+        try:
+            tokenizer = ce.tokenizer
+            query_encoded = tokenizer(
+                query,
+                add_special_tokens=False,
+                truncation=False,
+            )
+            query_len = len(query_encoded["input_ids"])
+            max_query_tokens = self._config.max_length - 3
+            if query_len > max_query_tokens:
+                raise RerankerValidationError(
+                    f"Query exceeds maximum token budget ({max_query_tokens} tokens) "
+                    f"for sequence length {self._config.max_length}."
+                )
+
+            cand_encoded = tokenizer(
+                content_list,
+                add_special_tokens=False,
+                truncation=False,
+            )
+            for idx, cand_ids in enumerate(cand_encoded["input_ids"]):
+                if query_len + len(cand_ids) + 3 > self._config.max_length:
+                    logger.warning(
+                        "Candidate content exceeded cross-encoder token budget and was truncated.",
+                        extra={
+                            "category": "reranker_input_truncated",
+                            "request_id": request_id,
+                            "candidate_index": idx,
+                            "max_length": self._config.max_length,
+                        },
+                    )
+
+            if hasattr(ce, "model") and hasattr(ce.model, "eval"):
+                ce.model.eval()
+
+            inference_ctx = (
+                torch.inference_mode() if torch is not None else nullcontext()
+            )
+            scores: List[float] = []
+            batch_size = self._config.batch_size
+            target_device = getattr(ce, "_target_device", None)
+
+            with inference_ctx:
+                for start in range(0, len(content_list), batch_size):
+                    batch_contents = content_list[start : start + batch_size]
+                    batch_queries = [query] * len(batch_contents)
+                    encoded = tokenizer(
+                        batch_queries,
+                        batch_contents,
+                        padding=True,
+                        truncation="only_second",
+                        max_length=self._config.max_length,
+                        return_tensors="pt",
+                    )
+                    if target_device is not None and hasattr(encoded, "items"):
+                        encoded = {
+                            k: (v.to(target_device) if hasattr(v, "to") else v)
+                            for k, v in encoded.items()
+                        }
+                    output = ce.model(**encoded, return_dict=True)
+                    logits = output.logits if hasattr(output, "logits") else output
+                    scores.extend(self._extract_raw_logits(logits))
+
+            if len(scores) != len(content_list):
+                raise RerankerInferenceError(
+                    f"Score count mismatch: expected {len(content_list)}, got {len(scores)}."
+                )
+            return scores
+        except (RerankerValidationError, RerankerUnavailableError, RerankerTimeoutError, RerankerInferenceError):
+            raise
+        except Exception as exc:
+            logger.error(
+                "Cross-encoder inference failed.",
+                extra={
+                    "category": "reranker_inference_error",
+                    "request_id": request_id,
+                    "error_type": type(exc).__name__,
+                },
+            )
+            raise RerankerInferenceError("Cross-encoder inference failed.") from exc
+        finally:
+            self._semaphore.release()
 
     def rerank(
         self,
@@ -670,18 +705,19 @@ class HttpRerankerClient(BaseRerankerClient):
         *,
         top_k: Optional[int] = None,
     ) -> RerankBatchResult:
-        """Send minimal candidate payload over HTTP and reconstruct authoritative results."""
+        """Score candidates in-process and reconstruct authoritative RerankedResult items."""
         t0 = time.perf_counter()
         cleaned_query, auth_candidates, resolved_top_k = validate_rerank_inputs(
             query, candidates, top_k
         )
+        self._validate_bounds(cleaned_query, auth_candidates, resolved_top_k)
         n = len(auth_candidates)
 
         if n == 0:
             return build_unreranked_batch_result(
                 auth_candidates,
                 top_k=resolved_top_k,
-                model_name=self._model_name,
+                model_name=self._config.model_name,
                 rerank_ms=0.0,
             )
 
@@ -689,48 +725,49 @@ class HttpRerankerClient(BaseRerankerClient):
             return build_unreranked_batch_result(
                 auth_candidates,
                 top_k=resolved_top_k,
-                model_name=self._model_name,
+                model_name=self._config.model_name,
                 rerank_ms=0.0,
             )
 
         request_id = str(uuid.uuid4())
-        payload: Dict[str, Any] = {
-            "query": cleaned_query,
-            "top_k": resolved_top_k,
-            "candidates": [
-                {"candidate_index": idx, "content": cand.content}
-                for idx, cand in enumerate(auth_candidates)
-            ],
-        }
-        headers = self._build_headers(request_id)
-
         try:
-            resp = self._dispatch_with_retries(payload, headers, request_id=request_id)
-            (
-                resp_request_id,
-                resp_model_name,
-                cand_count,
-                ret_count,
-                scored_items,
-            ) = self._parse_wire_response(
-                resp,
-                fallback_request_id=request_id,
-                default_model_name=self._model_name,
+            if not self.is_loaded:
+                self.load_model()
+
+            contents = [cand.content for cand in auth_candidates]
+            scores = self._score_pairs(cleaned_query, contents, request_id=request_id)
+
+            scored_pairs = [
+                (idx, float(score))
+                for idx, score in enumerate(scores)
+            ]
+            # Deterministic sort: descending score, tie-break ascending candidate index
+            scored_pairs.sort(key=lambda pair: (-pair[1], pair[0]))
+
+            sliced = (
+                scored_pairs if resolved_top_k is None else scored_pairs[:resolved_top_k]
+            )
+            scored_items = tuple(
+                RerankItemScore(
+                    candidate_index=orig_idx,
+                    rerank_score=score,
+                    rerank_rank=pos,
+                )
+                for pos, (orig_idx, score) in enumerate(sliced, start=1)
             )
             reconstructed = reconstruct_reranked_results(
                 auth_candidates,
                 scored_items,
                 top_k=resolved_top_k,
-                expected_candidate_count=cand_count,
-                expected_returned_count=ret_count,
+                expected_candidate_count=n,
+                expected_returned_count=len(sliced),
             )
-            self._model_name = resp_model_name
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             logger.debug(
-                "Completed HTTP rerank request.",
+                "Completed internal cross-encoder rerank.",
                 extra={
-                    "category": "http_rerank_completed",
-                    "request_id": resp_request_id,
+                    "category": "internal_rerank_completed",
+                    "request_id": request_id,
                     "candidate_count": n,
                     "returned_count": len(reconstructed),
                     "rerank_ms": round(elapsed_ms, 3),
@@ -739,17 +776,23 @@ class HttpRerankerClient(BaseRerankerClient):
             return RerankBatchResult(
                 results=reconstructed,
                 reranked=True,
-                model_name=resp_model_name,
+                model_name=self._config.model_name,
                 rerank_ms=elapsed_ms,
-                request_id=resp_request_id,
+                request_id=request_id,
             )
+        except (
+            RerankerConfigError,
+            RerankerValidationError,
+            RerankerResponseError,
+        ):
+            raise
         except RerankerError as exc:
             return _handle_rerank_exception(
                 exc,
                 config=self._config,
                 candidates=auth_candidates,
                 top_k=resolved_top_k,
-                model_name=self._model_name,
+                model_name=self._config.model_name,
                 elapsed_ms=(time.perf_counter() - t0) * 1000.0,
                 request_id=request_id,
             )
