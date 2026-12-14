@@ -6,8 +6,10 @@ Milestone M6 deliverable grounded in:
 """
 
 from src.rag.storage.connection import (
+    CREATE_FTS_INDEX_SQL,
     check_connection,
     create_connection_pool,
+    ensure_fts_index,
     initialize_schema,
     reset_tenant_session_context,
     set_tenant_session_context,
@@ -30,11 +32,16 @@ from src.rag.storage.models import (
     DEFAULT_POSTGRES_PASSWORD,
     DEFAULT_POSTGRES_PORT,
     DEFAULT_POSTGRES_USER,
+    DEFAULT_RRF_DENSE_WEIGHT,
+    DEFAULT_RRF_K,
+    DEFAULT_RRF_LEXICAL_WEIGHT,
     DEFAULT_TIMEOUT_SECONDS,
+    HybridFusedCandidate,
+    HybridSearchResult,
     KBArticleResult,
     StorageConfig,
 )
-from src.rag.storage.store import PgVectorStore
+from src.rag.storage.store import PgVectorStore, reciprocal_rank_fusion
 
 __all__ = [
     "StorageError",
@@ -45,10 +52,18 @@ __all__ = [
     "StorageIntegrityError",
     "StorageConfig",
     "KBArticleResult",
+    "HybridFusedCandidate",
+    "HybridSearchResult",
     "PgVectorStore",
+    "reciprocal_rank_fusion",
+    "DEFAULT_RRF_K",
+    "DEFAULT_RRF_DENSE_WEIGHT",
+    "DEFAULT_RRF_LEXICAL_WEIGHT",
     "create_connection_pool",
     "check_connection",
     "initialize_schema",
+    "ensure_fts_index",
+    "CREATE_FTS_INDEX_SQL",
     "set_tenant_session_context",
     "reset_tenant_session_context",
     "tenant_session_context",

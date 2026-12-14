@@ -33,6 +33,8 @@ DEFAULT_RERANKER_MAX_QUERY_CHARS = 4096
 DEFAULT_RERANKER_MAX_CONTENT_CHARS = 16384
 DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS = 2
 DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS = 5.0
+DEFAULT_RERANKER_LENGTH_BUCKET_BATCHING = True
+DEFAULT_RERANKER_DYNAMIC_QUANTIZATION = False
 VALID_RERANKER_DEVICES = frozenset({"cpu", "cuda", "auto"})
 
 
@@ -136,6 +138,8 @@ class RerankerConfig:
     max_content_chars: int = DEFAULT_RERANKER_MAX_CONTENT_CHARS
     max_concurrent_requests: int = DEFAULT_RERANKER_MAX_CONCURRENT_REQUESTS
     queue_timeout_seconds: float = DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS
+    length_bucket_batching: bool = DEFAULT_RERANKER_LENGTH_BUCKET_BATCHING
+    dynamic_quantization: bool = DEFAULT_RERANKER_DYNAMIC_QUANTIZATION
 
     def __post_init__(self) -> None:
         _require_bool(self.enabled, "enabled", RerankerConfigError)
@@ -202,6 +206,20 @@ class RerankerConfig:
             strictly_positive=True,
         )
         object.__setattr__(self, "queue_timeout_seconds", q_timeout)
+        _require_bool(
+            self.length_bucket_batching,
+            "length_bucket_batching",
+            RerankerConfigError,
+        )
+        _require_bool(
+            self.dynamic_quantization,
+            "dynamic_quantization",
+            RerankerConfigError,
+        )
+        if self.dynamic_quantization and self.device == "cuda":
+            raise RerankerConfigError(
+                "dynamic_quantization is only supported on CPU, not device='cuda'"
+            )
 
     def __str__(self) -> str:
         """Return safe representation omitting secrets."""
@@ -250,6 +268,14 @@ class RerankerConfig:
             queue_timeout_seconds=_parse_env_float(
                 "RAG_RERANKER_QUEUE_TIMEOUT_SECONDS",
                 DEFAULT_RERANKER_QUEUE_TIMEOUT_SECONDS,
+            ),
+            length_bucket_batching=_parse_env_bool(
+                "RAG_RERANKER_LENGTH_BUCKET_BATCHING",
+                DEFAULT_RERANKER_LENGTH_BUCKET_BATCHING,
+            ),
+            dynamic_quantization=_parse_env_bool(
+                "RAG_RERANKER_DYNAMIC_QUANTIZATION",
+                DEFAULT_RERANKER_DYNAMIC_QUANTIZATION,
             ),
         )
 

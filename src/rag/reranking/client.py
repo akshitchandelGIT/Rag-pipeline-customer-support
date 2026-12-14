@@ -458,6 +458,7 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
         )
         self._cross_encoder: Optional[Any] = cross_encoder
         self._ready: bool = cross_encoder is not None
+        self._quantized: bool = False
         self._load_lock = threading.Lock()
         self._semaphore = threading.BoundedSemaphore(config.max_concurrent_requests)
 
@@ -470,6 +471,11 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
     def is_loaded(self) -> bool:
         """Return True when CrossEncoder weights are resident and ready."""
         return self._ready and self._cross_encoder is not None
+
+    @property
+    def is_quantized(self) -> bool:
+        """Return True when loaded CrossEncoder linear weights use dynamic INT8."""
+        return self.is_loaded and self._quantized
 
     @property
     def model_name(self) -> str:
@@ -517,14 +523,39 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
                     default_activation_function=torch.nn.Identity(),
                 )
                 ce.model.eval()
+                quantized = False
+                if self._config.dynamic_quantization:
+                    target_dev = str(
+                        getattr(ce, "_target_device", self._config.device)
+                    ).lower()
+                    if "cuda" in target_dev:
+                        raise RerankerConfigError(
+                            "dynamic_quantization is only supported on CPU, not CUDA"
+                        )
+                    quant_mod = getattr(
+                        getattr(torch, "ao", None), "quantization", None
+                    ) or getattr(torch, "quantization", None)
+                    if quant_mod is None or not hasattr(quant_mod, "quantize_dynamic"):
+                        raise RerankerUnavailableError(
+                            "PyTorch dynamic quantization API is unavailable."
+                        )
+                    ce.model = quant_mod.quantize_dynamic(
+                        ce.model,
+                        {torch.nn.Linear},
+                        dtype=torch.qint8,
+                    )
+                    ce.model.eval()
+                    quantized = True
+                    gc.collect()
                 self._cross_encoder = ce
                 self._ready = True
+                self._quantized = quantized
                 self._score_pairs(
                     "warmup query",
                     ["warmup passage"],
                     request_id="startup-warmup",
                 )
-            except RerankerValidationError:
+            except (RerankerConfigError, RerankerValidationError):
                 self._clear_model_unlocked()
                 raise
             except (RerankerUnavailableError, RerankerInferenceError):
@@ -539,6 +570,7 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
 
     def _clear_model_unlocked(self) -> None:
         self._ready = False
+        self._quantized = False
         self._cross_encoder = None
         gc.collect()
 
@@ -593,6 +625,86 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
             scores.append(fval)
         return scores
 
+    @staticmethod
+    def _can_build_pretokenized_batch(tokenizer: Any) -> bool:
+        """Return True when tokenizer matches [CLS] q [SEP] c [SEP] right-padded layout."""
+        if torch is None:
+            return False
+        if not callable(getattr(tokenizer, "num_special_tokens_to_add", None)) or not callable(
+            getattr(tokenizer, "build_inputs_with_special_tokens", None)
+        ):
+            return False
+        cls_id = getattr(tokenizer, "cls_token_id", None)
+        sep_id = getattr(tokenizer, "sep_token_id", None)
+        pad_id = getattr(tokenizer, "pad_token_id", None)
+        padding_side = getattr(tokenizer, "padding_side", None)
+        if any(
+            isinstance(tid, bool) or not isinstance(tid, int)
+            for tid in (cls_id, sep_id, pad_id)
+        ) or padding_side != "right":
+            return False
+        try:
+            if tokenizer.num_special_tokens_to_add(pair=True) != 3:
+                return False
+            return tokenizer.build_inputs_with_special_tokens([11], [22]) == [
+                cls_id,
+                11,
+                sep_id,
+                22,
+                sep_id,
+            ]
+        except Exception:
+            return False
+
+    @staticmethod
+    def _build_pretokenized_pair_batch(
+        *,
+        query_ids: Sequence[int],
+        cand_ids_batch: Sequence[Sequence[int]],
+        cls_id: int,
+        sep_id: int,
+        pad_id: int,
+        max_cand_tokens: int,
+        include_token_type_ids: bool,
+    ) -> Dict[str, Any]:
+        """Assemble right-padded pair tensors directly without re-tokenizing text."""
+        q_prefix = [cls_id, *query_ids, sep_id]
+        q_prefix_len = len(q_prefix)
+
+        seqs: List[Tuple[List[int], int]] = []
+        max_seq_len = 0
+        for cand_ids in cand_ids_batch:
+            c_slice = (
+                cand_ids[:max_cand_tokens]
+                if len(cand_ids) > max_cand_tokens
+                else cand_ids
+            )
+            seq = [*q_prefix, *c_slice, sep_id]
+            seq_len = len(seq)
+            if seq_len > max_seq_len:
+                max_seq_len = seq_len
+            seqs.append((seq, len(c_slice) + 1))
+
+        batch_len = len(seqs)
+        input_ids = torch.full((batch_len, max_seq_len), pad_id, dtype=torch.long)
+        attention_mask = torch.zeros((batch_len, max_seq_len), dtype=torch.long)
+        encoded: Dict[str, Any] = {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+        }
+        if include_token_type_ids:
+            token_type_ids = torch.zeros((batch_len, max_seq_len), dtype=torch.long)
+            encoded["token_type_ids"] = token_type_ids
+
+        for row_idx, (seq, second_seg_len) in enumerate(seqs):
+            seq_len = len(seq)
+            input_ids[row_idx, :seq_len] = torch.tensor(seq, dtype=torch.long)
+            attention_mask[row_idx, :seq_len] = 1
+            if include_token_type_ids:
+                token_type_ids[row_idx, q_prefix_len : q_prefix_len + second_seg_len] = 1
+
+        return encoded
+
     def _score_pairs(
         self,
         query: str,
@@ -606,7 +718,8 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
             raise RerankerUnavailableError("Reranking model is not loaded.")
 
         content_list = list(contents)
-        if not content_list:
+        n_items = len(content_list)
+        if n_items == 0:
             return []
 
         acquired = self._semaphore.acquire(timeout=self._config.queue_timeout_seconds)
@@ -622,7 +735,8 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
                 add_special_tokens=False,
                 truncation=False,
             )
-            query_len = len(query_encoded["input_ids"])
+            query_ids = list(query_encoded["input_ids"])
+            query_len = len(query_ids)
             max_query_tokens = self._config.max_length - 3
             if query_len > max_query_tokens:
                 raise RerankerValidationError(
@@ -635,7 +749,8 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
                 add_special_tokens=False,
                 truncation=False,
             )
-            for idx, cand_ids in enumerate(cand_encoded["input_ids"]):
+            cand_ids_list = cand_encoded["input_ids"]
+            for idx, cand_ids in enumerate(cand_ids_list):
                 if query_len + len(cand_ids) + 3 > self._config.max_length:
                     logger.warning(
                         "Candidate content exceeded cross-encoder token budget and was truncated.",
@@ -653,22 +768,59 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
             inference_ctx = (
                 torch.inference_mode() if torch is not None else nullcontext()
             )
-            scores: List[float] = []
             batch_size = self._config.batch_size
             target_device = getattr(ce, "_target_device", None)
 
+            # Length-bucketed mini-batch ordering cuts cross-candidate padding overhead
+            # while scattering scores back to the exact original candidate indices.
+            if self._config.length_bucket_batching and n_items > batch_size and n_items > 1:
+                order = sorted(
+                    range(n_items),
+                    key=lambda idx: (len(cand_ids_list[idx]), idx),
+                )
+            else:
+                order = list(range(n_items))
+
+            use_pretokenized = self._can_build_pretokenized_batch(tokenizer)
+            if use_pretokenized:
+                cls_id = int(tokenizer.cls_token_id)
+                sep_id = int(tokenizer.sep_token_id)
+                pad_id = int(tokenizer.pad_token_id)
+                max_cand_tokens = max(0, self._config.max_length - 3 - query_len)
+                input_names = getattr(
+                    tokenizer,
+                    "model_input_names",
+                    ("input_ids", "token_type_ids", "attention_mask"),
+                )
+                include_token_type_ids = "token_type_ids" in input_names
+
+            scores: List[float] = [0.0] * n_items
+            scored_count = 0
+
             with inference_ctx:
-                for start in range(0, len(content_list), batch_size):
-                    batch_contents = content_list[start : start + batch_size]
-                    batch_queries = [query] * len(batch_contents)
-                    encoded = tokenizer(
-                        batch_queries,
-                        batch_contents,
-                        padding=True,
-                        truncation="only_second",
-                        max_length=self._config.max_length,
-                        return_tensors="pt",
-                    )
+                for start in range(0, n_items, batch_size):
+                    batch_indices = order[start : start + batch_size]
+                    if use_pretokenized:
+                        encoded = self._build_pretokenized_pair_batch(
+                            query_ids=query_ids,
+                            cand_ids_batch=[cand_ids_list[i] for i in batch_indices],
+                            cls_id=cls_id,
+                            sep_id=sep_id,
+                            pad_id=pad_id,
+                            max_cand_tokens=max_cand_tokens,
+                            include_token_type_ids=include_token_type_ids,
+                        )
+                    else:
+                        batch_contents = [content_list[i] for i in batch_indices]
+                        batch_queries = [query] * len(batch_contents)
+                        encoded = tokenizer(
+                            batch_queries,
+                            batch_contents,
+                            padding=True,
+                            truncation="only_second",
+                            max_length=self._config.max_length,
+                            return_tensors="pt",
+                        )
                     if target_device is not None and hasattr(encoded, "items"):
                         encoded = {
                             k: (v.to(target_device) if hasattr(v, "to") else v)
@@ -676,11 +828,19 @@ class CrossEncoderRerankerClient(BaseRerankerClient):
                         }
                     output = ce.model(**encoded, return_dict=True)
                     logits = output.logits if hasattr(output, "logits") else output
-                    scores.extend(self._extract_raw_logits(logits))
+                    batch_scores = self._extract_raw_logits(logits)
+                    if len(batch_scores) != len(batch_indices):
+                        raise RerankerInferenceError(
+                            f"Score count mismatch: expected {len(batch_indices)}, "
+                            f"got {len(batch_scores)}."
+                        )
+                    for orig_idx, score in zip(batch_indices, batch_scores):
+                        scores[orig_idx] = score
+                    scored_count += len(batch_scores)
 
-            if len(scores) != len(content_list):
+            if scored_count != n_items:
                 raise RerankerInferenceError(
-                    f"Score count mismatch: expected {len(content_list)}, got {len(scores)}."
+                    f"Score count mismatch: expected {n_items}, got {scored_count}."
                 )
             return scores
         except (RerankerValidationError, RerankerUnavailableError, RerankerTimeoutError, RerankerInferenceError):
