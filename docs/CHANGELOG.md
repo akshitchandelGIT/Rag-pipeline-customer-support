@@ -2,6 +2,69 @@
 
 Meaningful, reviewable changes only. Add date, milestone, summary, tests, and commit reference (if available).
 
+## Retrieval & Chunking Optimization — Pre-PR Cleanup & Documentation Sync
+- **Date:** 2026-12-15
+- **Summary:**
+  - Removed reproducible temporary artifacts (`.pytest_cache/`, repo `__pycache__/`, `docs/experiments/m3_chunk_preview/`, `eval/reports/m10_executive_dashboard.html`, and bulk per-run `eval/reports/exp*/` subdirectories) while preserving `data/raw/`, `data/pdf_samples/`, `var/`, historical M8/M10 artifacts, `eval/reports/m7_baseline/`, and `docs/reports/RAG_Retrieval_Optimization_Report.html`.
+  - Updated `.gitignore` with targeted exceptions for the 13 curated Exp 1–7 summary JSON/CSV and representative chunk/query sample files under `eval/reports/exp*/`.
+  - Synchronized `docs/STATUS.md`, `docs/ARCHITECTURE.md`, and `docs/README.md` with M1–M10 and Experiments 1–7 (retiring active `services/reranking-service/` references per `D-005`) and documented the 5 Exp 4–6 environment variables in `.env.example` with exact code defaults.
+- **Verification:**
+  - `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/ -q`: `463 passed, 1 warning, 99 subtests passed`.
+
+## Retrieval & Chunking Optimization — Experiment 7: Combined End-to-End Validation (Phase C)
+- **Date:** 2026-12-14
+- **Summary:**
+  - Executed Experiment 7 (`scripts/run_exp7_combined_validation.py`) per the approved 7-experiment roadmap (Phase C: Combined End-to-End Validation of selected Phase A retrieval/reranking + Phase B structure/overlap winners vs. Dense-only controls & preserved M7/M8/M10 baselines), strictly `READ ONLY` on port-`5436` DBs (`rag_fts_{m7,m10}_db`, `rag_exp5_m7_db`, `rag_exp6_w256_ov50_db`) and writing machine-readable outputs (`exp7_combined_validation_summary.json`, `comparison_table.csv`, `exp7_representative_queries.json`, `14` run dirs) under `eval/reports/exp7_combined_validation/`.
+  - Added end-to-end tests (`tests/test_exp7_combined_validation.py`), Markdown documentation (`docs/experiments/17-exp7-combined-validation.md`), and the Experiment 7 section in `docs/reports/RAG_Retrieval_Optimization_Report.html`.
+  - Verified selected **`combined_rrf_k10_opt`** (`Phase B + RRF k_rrf=20 1:1 + candidate_k=10 + opt_fp32_bs8`; `k=15` conservative): M7 `HR@5=1.0000`, `Rec@5=0.9405` (`+0.0893` vs M8), `MRR@5=0.8512`, `nDCG@5=0.8478`, `Pass@5=0.9702`, `total_p50=214.77 ms` (`-62.3%` vs M8 `569.73 ms`); M10 `HR@5=1.0000`, `Rec@5=1.0000`, `Pass@5=1.0000`, `Dup5=0.0273` (`-50%` vs Stage 6C), `0` weak cases, `total_p50=295.01 ms` (`-48.2%` vs Stage 6C `569.82 ms`); `15/15` + `14/14` Mode A security pass.
+
+## Retrieval & Chunking Optimization — Experiment 6 Final Validation (`256/0` vs. `256/50` vs. `180/50`)
+- **Date:** 2026-12-14
+- **Summary:**
+  - Added direct head-to-head validation runner (`scripts/run_exp6_final_validation.py`) writing to isolated `eval/reports/exp6_final_validation/` (`exp6_final_validation_summary.json`, `exp6_validation_samples.json`) on port `5436` (`rag_exp6_w256_ov0_db`, new `rag_exp6_w256_ov50_db`, `rag_exp6_w180_ov50_db`).
+  - Verified `256/50` is empirically identical to `256/0` on M10 (`51` chunks, `max=255 <= 256` WP, `31,006 B` text, `Dup5=0.0273`, `HR@1=0.9545`, `Rec@5=1.0000`, `MRR@5=0.9773`, `nDCG@5=0.9394`, `14/14` security), whereas `180/50` adds `+4` chunks (`+4.4%` text bytes) and `2.66×` Stage-2 duplicate retrieval (`0.0727`) with `nDCG@5=0.9385`. Updated `docs/experiments/16-exp6-pdf-overlap-optimization.md` and added `Experiment 6 – Final Configuration Validation` section to `docs/reports/RAG_Retrieval_Optimization_Report.html`.
+
+## Retrieval & Chunking Optimization — Experiment 6: PDF Level-2 WordPiece Overlap Optimization (`0, 50, 80, 100`)
+- **Date:** 2026-12-14
+- **Summary:**
+  - Added opt-in Level-2 WordPiece sliding-window overlap support to PDF ingestion without touching M3 Markdown defaults (`ChunkingEngine` / `src/rag/chunking/` unchanged): `prose_overlap_tokens: int = 0` (`RAG_INGESTION_PROSE_OVERLAP_TOKENS`) and `level2_window_tokens: Optional[int] = None` (`RAG_INGESTION_LEVEL2_WINDOW_TOKENS`) in `src/rag/ingestion/{models,__init__}.py`, unified structured sentence/list -> word -> char WordPiece overlap splitting in `split_text_to_fit_budget(..., overlap_tokens)` (`src/rag/ingestion/table_normalizer.py`), and explicit Level-1 section delegation + table-exclusion guards in `src/rag/ingestion/pipeline.py` (`| Type: table` enforces `overlap=0`).
+  - Added `6` focused unit/real-PDF/live-port-`5436`-security tests (`tests/test_exp6_pdf_overlap.py`) and isolated runner (`scripts/run_exp6_pdf_overlap_evaluation.py`) comparing `exp5_baseline` (`rag_exp5_m10_db` untouched) against `w256_ov0` (`51` chunks) and `w180` overlap sweep (`0, 50, 80, 100` WP across `55–56` chunks).
+  - Verified `0` chunks `> 256` WP and `14/14` Mode A security pass across all configurations: `w256_ov0` avoids unnecessary splits on M10 (`51` chunks, lowest `Dup5 = 0.0273`, `Rec@5 = 1.0000`, `MRR@5 = 0.9773`, `nDCG@5 = 0.9394`); when sections exceed the Level-2 window (`w180` sweep), **`50` WP overlap** wins (`min_wp 42 -> 49`, `<60 WP 5 -> 2`, `nDCG@5 0.9360 -> 0.9385`, `Dup5 = 0.0727`), whereas `80`/`100` WP inflate `Dup5` to `0.1091` and `100` WP regresses `HR@1` (`0.9545 -> 0.9091`), `MRR@5` (`0.9773 -> 0.9545`), and `nDCG@5` (`0.9385 -> 0.9241`). Updated `docs/experiments/16-exp6-pdf-overlap-optimization.md` and `docs/reports/RAG_Retrieval_Optimization_Report.html`.
+
+## Retrieval & Chunking Optimization — Experiment 5: Structure-Aware Chunking (`overlap = 0`)
+- **Date:** 2026-12-14
+- **Summary:**
+  - Extended M3 chunking (`src/rag/chunking/engine.py`) with opt-in `token_counter` (WordPiece `count_tokens`), atomic contiguous list-block extraction with lead-in `:` pairing, and balanced sibling `### H3` coalescing within `## H2` (`coalesce_small_h3`, `small_h3_min_tokens=80`, `max < 85`, `merged <= 160`, legacy `False` default preserved).
+  - Extended M9 PDF ingestion (`src/rag/ingestion/{models,pipeline,__init__}.py`) with opt-in `structure_aware_v2` (`DEFAULT_STRUCTURE_AWARE_V2 = False` / `RAG_INGESTION_STRUCTURE_AWARE_V2`): document-wide cross-page prose continuity, mid-sentence break healing, redundant pre-table heading-stub omission, opening metadata folding, hierarchical numbered headings (`## N.` / `### N.M`) with `(Page N)` / `(Pages N-M)` markers, WordPiece-calibrated Level-1 budget (`235`), and strict Level-2 `<= 256` WordPiece hard ceiling (`[CLS]`/`[SEP]` included) while keeping `overlap = 0`.
+  - Added `6` tests (`tests/test_exp5_structure_chunking.py` including live port-`5436` end-to-end RRF+reranking security/table-integrity verification), evaluation runner (`scripts/run_exp5_structure_chunking_evaluation.py`), curated 5-example artifact (`eval/reports/exp5_structure_chunking/exp5_representative_samples.json`), Markdown report (`docs/experiments/15-exp5-structure-aware-chunking.md`), and updated `docs/reports/RAG_Retrieval_Optimization_Report.html`.
+  - Results on `rag_exp5_m7_db` / `rag_exp5_m10_db` (primary RRF `k=15` + `opt_fp32_bs8`): M7 chunks `113 -> 99` (`0` `<60` WP, `Rec@5 0.8869 -> 0.9405`, `HR@5 0.9643 -> 1.0000`, `MRR@5 0.8214 -> 0.8512`, `nDCG@5 0.8115 -> 0.8478`, weak `9 -> 7`, `15/15` sec); M10 chunks `71 -> 52` (`<60` WP `20 -> 2`, `M10-ORGA-011` healed -> `Rec@5 0.9773 -> 1.0000`, `Pass@5 0.9848 -> 1.0000`, weak `1 -> 0`, `nDCG@5 0.9518 -> 0.9394`, `14/14` sec). Ports `5434` & `5435` untouched.
+
+## Retrieval & Chunking Optimization — Experiment 4: `CrossEncoderRerankerClient` Latency Optimization
+- **Date:** 2026-12-14
+- **Summary:**
+  - Eliminated duplicate query/candidate tokenization via `_can_build_pretokenized_batch()` and `_build_pretokenized_pair_batch()` (bit-for-bit tensor parity with `tokenizer(..., truncation="only_second")`, fallback preserved for mock/custom tokenizers), added order-preserving `length_bucket_batching: bool = True` (`RAG_RERANKER_LENGTH_BUCKET_BATCHING`), and added opt-in CPU-only `dynamic_quantization: bool = False` (`RAG_RERANKER_DYNAMIC_QUANTIZATION`) in `src/rag/reranking/{models,client,__init__}.py` and `src/rag/evaluation/cli.py`, leaving `DEFAULT_RERANKER_BATCH_SIZE = 32` and process-wide CPU thread counts untouched.
+  - Added `5` tests (`tests/test_exp4_reranker_optimization.py`) and `READ ONLY` sweep (`scripts/run_exp4_reranker_optimization.py`) across `baseline_fp32_bs32`, `opt_fp32_bs{32,16,8}`, and `opt_int8_bs8` on M7 & M10 RRF (`k=15, 20`): recommended `opt_fp32_bs8` cut `rerank_p50` by **-35.8%** (M7 `k=15`, `506.60 -> 325.08 ms`, `-39.2%` p95) and **-16.2%** (M10 `k=15`, `439.18 -> 368.10 ms`, `-14.5%` p95) with `0` rank changes (`max_abs_logit_diff <= 3e-6`) and `15/15` + `14/14` Mode A security passes. Documented in `docs/experiments/14-exp4-reranker-latency-optimization.md`.
+
+## Retrieval & Chunking Optimization — Experiment 3: `candidate_k` Optimization
+- **Date:** 2026-12-14
+- **Summary:**
+  - Added `resolve_valid_eval_cutoffs()` (`src/rag/evaluation/runner.py`, exported in `src/rag/evaluation/__init__.py`) to exclude cutoffs above `candidate_k` when `candidate_k < 20` rather than reporting non-comparable `@20` metrics.
+  - Added `5` offline + live port-`5436` tests (`tests/test_exp3_candidate_k.py`) and `READ ONLY` evaluation sweep (`scripts/run_exp3_candidate_k_evaluation.py`) across `candidate_k ∈ {10, 15, 20, 30, 40, 50}` for Dense-only vs. RRF (`k_rrf=20, 1:1`) with `CrossEncoderRerankerClient` on M7 & M10 (`eval/reports/exp3_candidate_k/`).
+  - Recommended separately: `candidate_k = 10` for RRF (`rerank_p50` `-58.4%` on M7 / `-45.9%` on M10 vs. Dense `k=20`, preserving or exceeding top-5 quality; `15` conservative) vs. `candidate_k = 30` for Dense-only (required for `45/45` M7 pool recall, `+40.7%–+58.4%` `rerank_p50`); `15/15` and `14/14` Mode A security passes. Documented in `docs/experiments/13-exp3-candidate-k-evaluation.md`.
+
+## Retrieval & Chunking Optimization — Experiment 2: Reciprocal Rank Fusion (RRF)
+- **Date:** 2026-12-14
+- **Summary:**
+  - Added `HybridFusedCandidate`, `HybridSearchResult`, `reciprocal_rank_fusion()`, `PgVectorStore.query_hybrid_detailed()`, and `PgVectorStore.query_hybrid()` (`src/rag/storage/{models,store,__init__}.py`) applying independent SQL `org_id` + `access_level` prefilters under RLS before candidate limits and deterministic `(document_id, chunk_index)` RRF fusion, while keeping `KBArticleResult.similarity_score` (exact cosine) separate from `rrf_score` and preserving `query_similar()` and `query_lexical()`.
+  - Added `7` offline + live port-`5436` tests (`tests/test_exp2_rrf.py`) and evaluation sweep (`scripts/run_exp2_rrf_evaluation.py`) across `k_rrf ∈ {20, 60}` and weights `1:1` vs `1:0.5` (`eval/reports/exp2_rrf/`): recommended `k_rrf=20, 1:1` achieved M10 `Rec@5=1.0000` (`0` weak cases), M7 `Rec@20=0.9821` / `HR@20=1.0000`, and `15/15` + `14/14` Mode A security pass. Documented in `docs/experiments/12-exp2-rrf-evaluation.md`.
+
+## Retrieval & Chunking Optimization — Experiment 1: PostgreSQL Full-Text Search (FTS)
+- **Date:** 2026-12-14
+- **Summary:**
+  - Added opt-in `CREATE_FTS_INDEX_SQL` / `ensure_fts_index()` (`idx_kb_fts_en` GIN expression index with zero extra columns on `knowledge_base_articles`) in `src/rag/storage/connection.py` and `PgVectorStore.query_lexical()` in `src/rag/storage/store.py` (exported in `src/rag/storage/__init__.py`) preserving `query_similar()` and `KBArticleResult` unchanged.
+  - Added isolated port-`5436` test DB configuration (`docker/docker-compose.exp1-fts-db.yml`, `docker/init-fts-test-db.sql`), `23` offline + live `5436` security/FTS tests (`tests/test_exp1_fts.py`), and reproducible evaluation runner (`scripts/run_exp1_fts_evaluation.py`).
+  - Evaluated Dense-only vs. FTS-only on isolated `5436` copies (`rag_fts_m7_db`, `rag_fts_m10_db`): M7 `HR@1 0.6071 -> 0.8214`, `Rec@5 0.7798 -> 0.9286`, `MRR@5 0.6976 -> 0.9000`, `EVAL-ORGB-011` (`Dense MISS -> FTS #1`, `45/45` union coverage at `@20`); M10 `HR@1 0.8182 -> 1.0000`, `Rec@5 0.9545 -> 0.9773`, `MRR@5 0.9015 -> 1.0000`; `15/15` and `14/14` Mode A security passes. Documented in `docs/experiments/11-exp1-postgresql-fts-evaluation.md`.
+
 ## Milestone M10: Live M9 Retrieval/Reranking Validation & Internal Reranker Consolidation (Stages 1–6C)
 - **Date:** 2026-12-11
 - **Summary:**

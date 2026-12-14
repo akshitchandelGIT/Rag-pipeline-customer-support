@@ -37,6 +37,35 @@ data/pdf_samples/
 
 # Inspection and preview artifacts (derived from raw data)
 docs/experiments/m3_chunk_preview/
-# Ad-hoc/regenerated evaluation reports (keep curated m7_baseline/ tracked)
+# Ad-hoc/regenerated evaluation reports (keep curated m7_baseline/ and selected Exp 1–7 summaries/samples tracked)
 eval/reports/*
 !eval/reports/m7_baseline/
+!eval/reports/exp1_fts/
+eval/reports/exp1_fts/*
+!eval/reports/exp1_fts/exp1_comparison_summary.json
+!eval/reports/exp2_rrf/
+eval/reports/exp2_rrf/*
+!eval/reports/exp2_rrf/exp2_rrf_comparison_summary.json
+!eval/reports/exp3_candidate_k/
+eval/reports/exp3_candidate_k/*
+!eval/reports/exp3_candidate_k/exp3_candidate_k_summary.json
+!eval/reports/exp4_reranker_optimization/
+eval/reports/exp4_reranker_optimization/*
+!eval/reports/exp4_reranker_optimization/exp4_reranker_summary.json
+!eval/reports/exp5_structure_chunking/
+eval/reports/exp5_structure_chunking/*
+!eval/reports/exp5_structure_chunking/exp5_structure_chunking_summary.json
+!eval/reports/exp5_structure_chunking/exp5_representative_samples.json
+!eval/reports/exp6_pdf_overlap/
+eval/reports/exp6_pdf_overlap/*
+!eval/reports/exp6_pdf_overlap/exp6_pdf_overlap_summary.json
+!eval/reports/exp6_pdf_overlap/exp6_representative_samples.json
+!eval/reports/exp6_final_validation/
+eval/reports/exp6_final_validation/*
+!eval/reports/exp6_final_validation/exp6_final_validation_summary.json
+!eval/reports/exp6_final_validation/exp6_validation_samples.json
+!eval/reports/exp7_combined_validation/
+eval/reports/exp7_combined_validation/*
+!eval/reports/exp7_combined_validation/exp7_combined_validation_summary.json
+!eval/reports/exp7_combined_validation/comparison_table.csv
+!eval/reports/exp7_combined_validation/exp7_representative_queries.json
