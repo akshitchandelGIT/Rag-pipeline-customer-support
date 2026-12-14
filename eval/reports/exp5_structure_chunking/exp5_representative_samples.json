@@ -1,0 +1,228 @@
+{
+  "experiment": "Exp 5: Structure-Aware Chunking (overlap=0, <=256 WordPiece tokens)",
+  "generated_utc": "2026-12-14T08:27:46Z",
+  "sample_count": 5,
+  "samples": [
+    {
+      "example_id": "SAMPLE-1-MD-H3-COALESCING",
+      "category": "headings_and_short_sections",
+      "corpus": "M7 Markdown",
+      "document_title": "Password Reset and Account Recovery (Nexora Cloud)",
+      "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+      "source_context": "data/raw/org_a/public/org_a_public_002.md \u2014 ## Troubleshooting > 4 small ### H3 subsections (38\u201361 WP tokens each)",
+      "what_changed": "Coalesced adjacent small H3 siblings under the same ## Troubleshooting parent into 2 coherent chunks (60\u2013106 WP) while preserving all ### H3 headings and H2 isolation.",
+      "before_chunks": [
+        {
+          "chunk_index": 5,
+          "wordpiece_tokens": 59,
+          "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting > Reset Link Not Received]",
+          "content": "[Document: Password Reset and Account Recovery > Troubleshooting > Reset Link Not Received]\n\nConfirm the address matches the one on your account. Check your spam folder, then wait five minutes before requesting another link. Nexora Cloud limits reset requests to three per hour per account."
+        },
+        {
+          "chunk_index": 6,
+          "wordpiece_tokens": 38,
+          "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting > Reset Link Expired]",
+          "content": "[Document: Password Reset and Account Recovery > Troubleshooting > Reset Link Expired]\n\nReset links expire after 30 minutes. Request a new link and complete the steps without delay."
+        },
+        {
+          "chunk_index": 7,
+          "wordpiece_tokens": 61,
+          "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting > Verification Code Rejected]",
+          "content": "[Document: Password Reset and Account Recovery > Troubleshooting > Verification Code Rejected]\n\nCodes change every 30 seconds. Make sure your device clock is set to automatic time. If the code continues to fail, confirm that you are using the correct authenticator entry for your Nexora Cloud account."
+        },
+        {
+          "chunk_index": 8,
+          "wordpiece_tokens": 55,
+          "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting > Message Says the Account Is Locked]",
+          "content": "[Document: Password Reset and Account Recovery > Troubleshooting > Message Says the Account Is Locked]\n\nAccounts lock for 15 minutes after five failed sign-in attempts. Wait for the lock period to end before trying again. Repeated lockouts may trigger a security review."
+        }
+      ],
+      "after_chunks": [
+        {
+          "chunk_index": 5,
+          "wordpiece_tokens": 86,
+          "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+          "content": "[Document: Password Reset and Account Recovery > Troubleshooting]\n\n### Reset Link Not Received\n\nConfirm the address matches the one on your account. Check your spam folder, then wait five minutes before requesting another link. Nexora Cloud limits reset requests to three per hour per account.\n\n### Reset Link Expired\n\nReset links expire after 30 minutes. Request a new link and complete the steps without delay."
+        },
+        {
+          "chunk_index": 6,
+          "wordpiece_tokens": 105,
+          "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+          "content": "[Document: Password Reset and Account Recovery > Troubleshooting]\n\n### Verification Code Rejected\n\nCodes change every 30 seconds. Make sure your device clock is set to automatic time. If the code continues to fail, confirm that you are using the correct authenticator entry for your Nexora Cloud account.\n\n### Message Says the Account Is Locked\n\nAccounts lock for 15 minutes after five failed sign-in attempts. Wait for the lock period to end before trying again. Repeated lockouts may trigger a security review."
+        }
+      ]
+    },
+    {
+      "example_id": "SAMPLE-2-MD-LIST-ATOMICITY",
+      "category": "paragraphs_and_lists",
+      "corpus": "M7 Markdown",
+      "document_title": "Refund Eligibility and Approval Policy (VertexFlow)",
+      "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+      "source_context": "data/raw/org_b/public/org_b_public_002.md \u2014 ## Conditions and Exclusions lead-in ':' + 5 bullet items",
+      "what_changed": "Detected contiguous list block atomically and preserved lead-in sentence pairing under WordPiece budget verification (109 WP, <= 256).",
+      "before_chunks": [
+        {
+          "chunk_index": 5,
+          "wordpiece_tokens": 109,
+          "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Conditions and Exclusions]",
+          "content": "[Document: Refund Eligibility and Approval Policy > Conditions and Exclusions]\n\nThe following are not refundable:\n\n\n- Metered usage such as pipeline row volume or Vault storage consumed in the billing period.\n- Connector packs that have processed more than 10,000 rows in the current cycle.\n- Subscriptions cancelled by the tenant owner after the standard window has closed.\n- Tenants closed for breach of the Fair Use Terms.\n\n\nEntitlement depends on the invoice record. Tenant tenure and prior refund history do not change eligibility."
+        }
+      ],
+      "after_chunks": [
+        {
+          "chunk_index": 4,
+          "wordpiece_tokens": 109,
+          "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Conditions and Exclusions]",
+          "content": "[Document: Refund Eligibility and Approval Policy > Conditions and Exclusions]\n\nThe following are not refundable:\n\n\n- Metered usage such as pipeline row volume or Vault storage consumed in the billing period.\n- Connector packs that have processed more than 10,000 rows in the current cycle.\n- Subscriptions cancelled by the tenant owner after the standard window has closed.\n- Tenants closed for breach of the Fair Use Terms.\n\n\nEntitlement depends on the invoice record. Tenant tenure and prior refund history do not change eligibility."
+        }
+      ]
+    },
+    {
+      "example_id": "SAMPLE-3-PDF-CROSS-PAGE-CONTINUITY",
+      "category": "pdf_cross_page_continuity",
+      "corpus": "M10 PDF",
+      "document_title": "Data Privacy and Customer Information Policy",
+      "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+      "source_context": "data/pdf_samples/data_privacy_policy.pdf \u2014 Section 3. Data Access spanning Page 1 bottom ('...are subject to') to Page 2 top ('disciplinary action...') [Query M10-ORGA-011]",
+      "what_changed": "Removed artificial page-break split and healed broken mid-sentence boundary into one 183-WP chunk with clean (Pages 1-2) provenance, eliminating the 28-WP orphan chunk.",
+      "before_chunks": [
+        {
+          "chunk_index": 5,
+          "wordpiece_tokens": 176,
+          "breadcrumb": "[Document: Data Privacy and Customer Information Policy > Page 1 > 3. Data Access]",
+          "content": "[Document: Data Privacy and Customer Information Policy > Page 1 > 3. Data Access]\n\n3. Data Access\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to"
+        },
+        {
+          "chunk_index": 6,
+          "wordpiece_tokens": 28,
+          "breadcrumb": "[Document: Data Privacy and Customer Information Policy > Page 2 > 3. Data Access]",
+          "content": "[Document: Data Privacy and Customer Information Policy > Page 2 > 3. Data Access]\n\ndisciplinary action under the Employee Conduct Policy."
+        }
+      ],
+      "after_chunks": [
+        {
+          "chunk_index": 4,
+          "wordpiece_tokens": 183,
+          "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+          "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+        }
+      ]
+    },
+    {
+      "example_id": "SAMPLE-4-PDF-ORPHAN-HEADING-AND-META-FOLDING",
+      "category": "pdf_headings_and_fragments",
+      "corpus": "M10 PDF",
+      "document_title": "Order Cancellation Policy",
+      "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+      "source_context": "data/pdf_samples/order_cancellation_policy.pdf \u2014 Opening Owner/Version header (35 WP), pre-table stub '2. Order Status Definitions' (23 WP), and Page 1\u21922 orphaned heading '4. Cancellation After Dispatch' (23 WP)",
+      "what_changed": "Folded doc metadata into Section 1, omitted empty pre-table heading stub (preserved on table breadcrumb), and kept Section 4 heading attached to its Page 2 body.",
+      "before_chunks": [
+        {
+          "chunk_index": 0,
+          "wordpiece_tokens": 35,
+          "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > Order Cancellation Policy]",
+          "content": "[Document: Order Cancellation Policy > Page 1 > Order Cancellation Policy]\n\nOrder Cancellation Policy\nOwner: Operations Team, Customer Support Team | Version 2.1 | Internal use"
+        },
+        {
+          "chunk_index": 1,
+          "wordpiece_tokens": 79,
+          "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 1. Overview]",
+          "content": "[Document: Order Cancellation Policy > Page 1 > 1. Overview]\n\n1. Overview\nThis policy sets out how a customer may cancel all or part of an order placed with The Company.\nCancellation is possible at any point before the order is handed to the carrier, and after dispatch\nonly in limited circumstances. The stage of the order determines which steps apply and how the\nrefund is processed."
+        },
+        {
+          "chunk_index": 2,
+          "wordpiece_tokens": 23,
+          "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 2. Order Status Definitions]",
+          "content": "[Document: Order Cancellation Policy > Page 1 > 2. Order Status Definitions]\n\n2. Order Status Definitions"
+        },
+        {
+          "chunk_index": 6,
+          "wordpiece_tokens": 23,
+          "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 4. Cancellation After Dispatch]",
+          "content": "[Document: Order Cancellation Policy > Page 1 > 4. Cancellation After Dispatch]\n\n4. Cancellation After Dispatch"
+        },
+        {
+          "chunk_index": 7,
+          "wordpiece_tokens": 154,
+          "breadcrumb": "[Document: Order Cancellation Policy > Page 2 > 4. Cancellation After Dispatch]",
+          "content": "[Document: Order Cancellation Policy > Page 2 > 4. Cancellation After Dispatch]\n\nOnce a parcel has been handed to the carrier, The Company cannot stop it. The customer must\nchoose one of the following options, depending on the situation:\n1 Refuse the delivery at the door or at the collection point. The parcel is returned to The\nCompany and refunded according to the Customer Refund Policy.\n2 Accept the delivery and submit a return request within the window set for the product\ncategory.\n3 Where the customer has received the parcel and wants to cancel an unwanted item, the\nreturn process applies and shipping costs are not refunded.\nRefusals made by a customer do not qualify for a free return of the original shipping charge\nunless the delivery was incorrect or damaged."
+        }
+      ],
+      "after_chunks": [
+        {
+          "chunk_index": 0,
+          "wordpiece_tokens": 93,
+          "breadcrumb": "[Document: Order Cancellation Policy > 1. Overview (Page 1)]",
+          "content": "[Document: Order Cancellation Policy > 1. Overview (Page 1)]\n\nOwner: Operations Team, Customer Support Team | Version 2.1 | Internal use\n\n\nThis policy sets out how a customer may cancel all or part of an order placed with The Company.\nCancellation is possible at any point before the order is handed to the carrier, and after dispatch\nonly in limited circumstances. The stage of the order determines which steps apply and how the\nrefund is processed."
+        },
+        {
+          "chunk_index": 1,
+          "wordpiece_tokens": 195,
+          "breadcrumb": "",
+          "content": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Meaning = Payment confirmed, order queued for picking | Cancellation possible? = Yes, fully\nRow 2: Status = Picking | Meaning = Items are being collected in the warehouse | Cancellation possible? = Yes, fully, if the request is made before the packing scan\nRow 3: Status = Packed | Meaning = Parcel has been sealed and labelled | Cancellation possible? = Only with Operations Team approval\nRow 4: Status = Dispatched | Meaning = Parcel has been handed to the carrier | Cancellation possible? = No. Use the Shipping and Delivery Policy for returns\nRow 5: Status = Delivered | Meaning = Carrier has confirmed delivery | Cancellation possible? = No. Refer to the Customer Refund Policy"
+        },
+        {
+          "chunk_index": 4,
+          "wordpiece_tokens": 157,
+          "breadcrumb": "[Document: Order Cancellation Policy > 4. Cancellation After Dispatch (Pages 1-2)]",
+          "content": "[Document: Order Cancellation Policy > 4. Cancellation After Dispatch (Pages 1-2)]\n\nOnce a parcel has been handed to the carrier, The Company cannot stop it. The customer must\nchoose one of the following options, depending on the situation:\n1 Refuse the delivery at the door or at the collection point. The parcel is returned to The\nCompany and refunded according to the Customer Refund Policy.\n2 Accept the delivery and submit a return request within the window set for the product\ncategory.\n3 Where the customer has received the parcel and wants to cancel an unwanted item, the\nreturn process applies and shipping costs are not refunded.\nRefusals made by a customer do not qualify for a free return of the original shipping charge\nunless the delivery was incorrect or damaged."
+        }
+      ]
+    },
+    {
+      "example_id": "SAMPLE-5-PDF-TABLES-AND-HIERARCHY",
+      "category": "tables_and_hierarchy",
+      "corpus": "M10 PDF",
+      "document_title": "Customer Refund Policy",
+      "document_id": "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+      "source_context": "data/pdf_samples/customer_refund_policy.pdf \u2014 Section 5.1/5.2 approval hierarchy, 5.2 Approval levels table, and stitched Page 2-3 Refund Processing Time table",
+      "what_changed": "Preserved hierarchical 5. > 5.1 / 5.2 headings, removed redundant 24-WP pre-table heading stub before tbl-002, and kept complete table rows, column headers, and multi-page (Page 2-3) table integrity <= 256 WP.",
+      "before_chunks": [
+        {
+          "chunk_index": 9,
+          "wordpiece_tokens": 106,
+          "breadcrumb": "[Document: Customer Refund Policy > Page 2 > 5.1 Submitting a request]",
+          "content": "[Document: Customer Refund Policy > Page 2 > 5.1 Submitting a request]\n\n5.1 Submitting a request\n1 The customer opens the order from their account page and selects Request Refund.\n2 The customer selects a reason from the list and attaches photos where the reason is damage\nor a defect.\n3 The system creates a refund case and assigns it to the Customer Support Team queue.\n4 A support agent confirms the order details, checks the eligibility conditions and records the\ndecision in the case notes."
+        },
+        {
+          "chunk_index": 10,
+          "wordpiece_tokens": 24,
+          "breadcrumb": "[Document: Customer Refund Policy > Page 2 > 5.2 Approval levels]",
+          "content": "[Document: Customer Refund Policy > Page 2 > 5.2 Approval levels]\n\n5.2 Approval levels"
+        },
+        {
+          "chunk_index": 11,
+          "wordpiece_tokens": 122,
+          "breadcrumb": "",
+          "content": "[Document: Customer Refund Policy > 5.2 Approval levels > Page 2 | Type: table | Table: 5.2 Approval levels (Part 1/1)]\nTableID: tbl-002 | Columns: Refund amount | Approved by\nRow 1: Refund amount = Up to 75.00 in local currency | Approved by = Customer Support Agent\nRow 2: Refund amount = 75.01 to 300.00 | Approved by = Customer Support Team Lead\nRow 3: Refund amount = Above 300.00 | Approved by = Customer Support Manager with Finance Department sign-off"
+        },
+        {
+          "chunk_index": 14,
+          "wordpiece_tokens": 148,
+          "breadcrumb": "",
+          "content": "[Document: Customer Refund Policy > 6. Refund Processing Time > Page 2-3 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Payment method | Typical time to customer account\nRow 1: Payment method = Credit or debit card | Typical time to customer account = 5 to 10 business days\nRow 2: Payment method = Bank transfer | Typical time to customer account = 3 to 7 business days\nRow 3: Payment method = Digital wallet | Typical time to customer account = 1 to 3 business days\nRow 4: Payment method = Store credit (converted from refund at customer request) | Typical time to customer account = Immediate"
+        }
+      ],
+      "after_chunks": [
+        {
+          "chunk_index": 5,
+          "wordpiece_tokens": 107,
+          "breadcrumb": "[Document: Customer Refund Policy > 5. Refund Approval Process > 5.1 Submitting a request (Page 2)]",
+          "content": "[Document: Customer Refund Policy > 5. Refund Approval Process > 5.1 Submitting a request (Page 2)]\n\n1 The customer opens the order from their account page and selects Request Refund.\n2 The customer selects a reason from the list and attaches photos where the reason is damage\nor a defect.\n3 The system creates a refund case and assigns it to the Customer Support Team queue.\n4 A support agent confirms the order details, checks the eligibility conditions and records the\ndecision in the case notes."
+        },
+        {
+          "chunk_index": 6,
+          "wordpiece_tokens": 122,
+          "breadcrumb": "",
+          "content": "[Document: Customer Refund Policy > 5.2 Approval levels > Page 2 | Type: table | Table: 5.2 Approval levels (Part 1/1)]\nTableID: tbl-002 | Columns: Refund amount | Approved by\nRow 1: Refund amount = Up to 75.00 in local currency | Approved by = Customer Support Agent\nRow 2: Refund amount = 75.01 to 300.00 | Approved by = Customer Support Team Lead\nRow 3: Refund amount = Above 300.00 | Approved by = Customer Support Manager with Finance Department sign-off"
+        },
+        {
+          "chunk_index": 9,
+          "wordpiece_tokens": 148,
+          "breadcrumb": "",
+          "content": "[Document: Customer Refund Policy > 6. Refund Processing Time > Page 2-3 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Payment method | Typical time to customer account\nRow 1: Payment method = Credit or debit card | Typical time to customer account = 5 to 10 business days\nRow 2: Payment method = Bank transfer | Typical time to customer account = 3 to 7 business days\nRow 3: Payment method = Digital wallet | Typical time to customer account = 1 to 3 business days\nRow 4: Payment method = Store credit (converted from refund at customer request) | Typical time to customer account = Immediate"
+        }
+      ]
+    }
+  ]
+}

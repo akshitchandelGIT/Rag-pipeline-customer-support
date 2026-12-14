@@ -7,6 +7,7 @@ Stage 2 & Stage 3 deliverable grounded in:
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -297,6 +298,57 @@ def stitch_multipage_tables(#goes through all extracted tables, applies that che
 # =============================================================================
 
 _WORD_SPACE_PATTERN = re.compile(r"\S+\s*")
+_LIST_ITEM_LINE_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+
+
+def _collect_unit_breakpoints(text: str) -> List[int]:
+    """Collect ordered end offsets preserving paragraphs, list items, and sentences."""
+    raw_lines = text.splitlines(keepends=True)
+    spans: List[Tuple[int, int, str, bool]] = []
+    pos = 0
+    idx = 0
+    while idx < len(raw_lines):
+        line = raw_lines[idx]
+        if _LIST_ITEM_LINE_RE.match(line):
+            item_start = pos
+            pos += len(line)
+            idx += 1
+            while idx < len(raw_lines):
+                nxt = raw_lines[idx]
+                if not nxt.strip() or _LIST_ITEM_LINE_RE.match(nxt):
+                    break
+                pos += len(nxt)
+                idx += 1
+            spans.append((item_start, pos, text[item_start:pos], True))
+            continue
+        line_start = pos
+        pos += len(line)
+        spans.append((line_start, pos, line, False))
+        idx += 1
+
+    breakpoints: List[int] = []
+    # Merge consecutive plain prose lines cleanly so wrapped PDF lines break on sentences
+    i = 0
+    while i < len(spans):
+        s_start, s_end, _, is_list = spans[i]
+        if is_list:
+            breakpoints.append(s_end)
+            i += 1
+            continue
+        prose_end = s_end
+        j = i + 1
+        while j < len(spans) and not spans[j][3]:
+            prose_end = spans[j][1]
+            j += 1
+        sub_pos = s_start
+        for sent in split_sentences_preserving_whitespace(text[s_start:prose_end]):
+            sub_pos += len(sent)
+            breakpoints.append(sub_pos)
+        i = j
+
+    if not breakpoints or breakpoints[-1] != len(text):
+        breakpoints.append(len(text))
+    return sorted(set(breakpoints))
 
 
 def _binary_fit_prefix(
@@ -328,60 +380,120 @@ def split_text_to_fit_budget(
     render_candidate: Callable[[str], str],
     token_counter: Callable[[str], int],
     max_tokens: int,
+    *,
+    overlap_tokens: int = 0,
 ) -> List[str]:
-    """Deterministically split text along sentence -> word -> char-window boundaries."""
+    """Deterministically split text along sentence/list -> word -> char boundaries with optional WordPiece overlap."""
+    if isinstance(overlap_tokens, bool) or overlap_tokens < 0:
+        raise IngestionValidationError("overlap_tokens must be a non-negative integer")
+
     cleaned = text.strip()
     if not cleaned:
         return []
     if token_counter(render_candidate(cleaned)) <= max_tokens:
         return [cleaned]
 
+    # Sliding-window WordPiece splitter within one logical section (handles overlap >= 0)
+    base_tok = token_counter("")
+    unit_ends = _collect_unit_breakpoints(cleaned)
+    word_matches = list(re.finditer(r"\S+", cleaned))
+    word_starts = [m.start() for m in word_matches]
+    word_ends = [m.end() for m in word_matches]
+
+    def _fit_from(start: int, min_end: int) -> int:
+        u_idx = bisect_right(unit_ends, min_end)
+        if u_idx < len(unit_ends):
+            cand_u = unit_ends[u_idx:]
+            if token_counter(render_candidate(cleaned[start : cand_u[0]].strip())) <= max_tokens:
+                lo, hi = 0, len(cand_u) - 1
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if (
+                        token_counter(
+                            render_candidate(cleaned[start : cand_u[mid]].strip())
+                        )
+                        <= max_tokens
+                    ):
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                return cand_u[lo]
+
+        w_idx = bisect_right(word_ends, min_end)
+        if w_idx < len(word_ends):
+            cand_w = word_ends[w_idx:]
+            if token_counter(render_candidate(cleaned[start : cand_w[0]].strip())) <= max_tokens:
+                lo, hi = 0, len(cand_w) - 1
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if (
+                        token_counter(
+                            render_candidate(cleaned[start : cand_w[mid]].strip())
+                        )
+                        <= max_tokens
+                    ):
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                return cand_w[lo]
+
+        cut = _binary_fit_prefix(
+            cleaned[start:], render_candidate, token_counter, max_tokens
+        )
+        end_pos = start + cut
+        if end_pos <= min_end:
+            raise IngestionValidationError(
+                "Overlap plus metadata leaves zero room for forward token progress."
+            )
+        return end_pos
+
     pieces: List[str] = []
-    sentences = split_sentences_preserving_whitespace(cleaned)
+    start = 0
+    prev_end = 0
+    n = len(cleaned)
+    while start < n:
+        while start < n and cleaned[start].isspace():
+            start += 1
+        if start >= n:
+            break
+        end = _fit_from(start, max(start, prev_end))
+        piece = cleaned[start:end].strip()
+        if not piece:
+            break
+        pieces.append(piece)
+        if end >= n:
+            break
 
-    def _flush_tokens(tokens: Sequence[str]) -> None:
-        buf = ""
-        for tok in tokens:
-            candidate_buf = (buf + tok).strip()
-            if buf and token_counter(render_candidate(candidate_buf)) > max_tokens:
-                pieces.append(buf.strip())
-                buf = ""
-            stripped_tok = tok.strip()
-            candidate_after = (buf + tok).strip()
-            if token_counter(render_candidate(candidate_after)) <= max_tokens:
-                buf += tok
-            else:
-                if buf.strip():
-                    pieces.append(buf.strip())
-                    buf = ""
-                rem = stripped_tok
-                while rem:
-                    cut = _binary_fit_prefix(
-                        rem, render_candidate, token_counter, max_tokens
+        next_start = end
+        if overlap_tokens > 0:
+            lo_w = bisect_right(word_starts, start)
+            hi_w = bisect_left(word_starts, end)
+            ws_slice = word_starts[lo_w:hi_w]
+            next_word_idx = bisect_right(word_ends, end)
+            min_next_end = (
+                word_ends[next_word_idx] if next_word_idx < len(word_ends) else n
+            )
+            if ws_slice:
+                lo, hi = 0, len(ws_slice)
+                while lo < hi:
+                    mid = (lo + hi) // 2
+                    pos = ws_slice[mid]
+                    tail_wp = max(0, token_counter(cleaned[pos:end].strip()) - base_tok)
+                    fits_next = (
+                        token_counter(
+                            render_candidate(cleaned[pos:min_next_end].strip())
+                        )
+                        <= max_tokens
                     )
-                    pieces.append(rem[:cut])
-                    rem = rem[cut:]
-        if buf.strip():
-            pieces.append(buf.strip())
+                    if tail_wp <= overlap_tokens and fits_next:
+                        hi = mid
+                    else:
+                        lo = mid + 1
+                if lo < len(ws_slice):
+                    next_start = ws_slice[lo]
 
-    current_sents = ""
-    for sent in sentences:
-        candidate = (current_sents + sent).strip()
-        if current_sents and token_counter(render_candidate(candidate)) > max_tokens:
-            pieces.append(current_sents.strip())
-            current_sents = ""
-        single = (current_sents + sent).strip()
-        if token_counter(render_candidate(single)) <= max_tokens:
-            current_sents += sent
-        else:
-            if current_sents.strip():
-                pieces.append(current_sents.strip())
-                current_sents = ""
-            word_tokens = _WORD_SPACE_PATTERN.findall(sent) or [sent]
-            _flush_tokens(word_tokens)
-
-    if current_sents.strip():
-        pieces.append(current_sents.strip())
+        prev_end = end
+        start = next_start
 
     return [p for p in pieces if p]
 

@@ -96,6 +96,11 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 """
 
+CREATE_FTS_INDEX_SQL = """
+CREATE INDEX IF NOT EXISTS idx_kb_fts_en ON knowledge_base_articles
+    USING GIN (to_tsvector('english', coalesce(title, '') || ' ' || content));
+"""
+
 CREATE_APP_USER_SQL = """
 DO $$
 BEGIN
@@ -338,3 +343,24 @@ def initialize_schema(config: StorageConfig, drop_existing: bool = False) -> Non
             logger.info("Schema initialization committed successfully.")
     except psycopg.Error as exc:
         raise StorageQueryError(f"Failed to execute schema initialization DDL on '{config.dsn}': {exc}") from exc
+
+
+def ensure_fts_index(config: StorageConfig) -> None:
+    """Idempotently create the PostgreSQL GIN expression index for lexical FTS.
+
+    Kept separate from initialize_schema() so M6/M7/M9 schema parity stays unchanged
+    unless FTS indexing is explicitly requested.
+    """
+    if not isinstance(config, StorageConfig):
+        raise StorageConfigError(f"config must be an instance of StorageConfig, got {type(config).__name__}")
+
+    connect_timeout = int(max(1, config.connection_timeout_seconds))
+    try:
+        with psycopg.connect(config.dsn, connect_timeout=connect_timeout) as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute(CREATE_FTS_INDEX_SQL)
+    except (psycopg.OperationalError, psycopg.ProgrammingError, OSError) as exc:
+        raise StorageConnectionError(f"Failed to create FTS GIN index on '{config.dsn}': {exc}") from exc
+    except psycopg.Error as exc:
+        raise StorageQueryError(f"Failed to create FTS GIN index on '{config.dsn}': {exc}") from exc

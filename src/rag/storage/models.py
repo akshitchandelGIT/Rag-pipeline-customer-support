@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import os
-from typing import Optional
+from typing import Optional, Tuple
 
 from src.rag.chunking.models import VALID_ACCESS_LEVELS
 from src.rag.storage.exceptions import StorageConfigError, StorageValidationError
@@ -28,6 +28,9 @@ DEFAULT_POSTGRES_PASSWORD = "postgres"
 DEFAULT_MIN_CONNECTIONS = 1
 DEFAULT_MAX_CONNECTIONS = 10
 DEFAULT_TIMEOUT_SECONDS = 5.0
+DEFAULT_RRF_K = 60
+DEFAULT_RRF_DENSE_WEIGHT = 1.0
+DEFAULT_RRF_LEXICAL_WEIGHT = 1.0
 
 
 # -----------------------------------------------------------------------------
@@ -218,3 +221,65 @@ class KBArticleResult:
             "access_level": self.access_level,
             "similarity_score": round(float(self.similarity_score), 4),
         }
+
+
+@dataclass(frozen=True)
+class HybridFusedCandidate:
+    """Fused candidate pairing an authoritative KBArticleResult with separate RRF telemetry."""
+
+    article: KBArticleResult
+    rrf_score: float
+    dense_rank: Optional[int] = None
+    lexical_rank: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.article, KBArticleResult):
+            raise StorageValidationError(
+                f"article must be KBArticleResult, got {type(self.article).__name__}"
+            )
+        if (
+            not isinstance(self.rrf_score, (int, float))
+            or isinstance(self.rrf_score, bool)
+            or not math.isfinite(self.rrf_score)
+            or self.rrf_score < 0.0
+        ):
+            raise StorageValidationError(
+                f"rrf_score must be a non-negative finite float, got {self.rrf_score}"
+            )
+        object.__setattr__(self, "rrf_score", float(self.rrf_score))
+        for field_name in ("dense_rank", "lexical_rank"):
+            val = getattr(self, field_name)
+            if val is not None and (isinstance(val, bool) or not isinstance(val, int) or val < 1):
+                raise StorageValidationError(
+                    f"{field_name} must be a positive integer >= 1 or None, got {val!r}"
+                )
+        if self.dense_rank is None and self.lexical_rank is None:
+            raise StorageValidationError(
+                "HybridFusedCandidate requires at least one of dense_rank or lexical_rank"
+            )
+
+    @property
+    def document_id(self) -> str:
+        return self.article.document_id
+
+    @property
+    def chunk_index(self) -> int:
+        return self.article.chunk_index
+
+    @property
+    def similarity_score(self) -> float:
+        """Exact cosine similarity preserved separately from rrf_score."""
+        return self.article.similarity_score
+
+
+@dataclass(frozen=True)
+class HybridSearchResult:
+    """Hybrid dense + lexical retrieval output with separated Contract §5 articles and RRF metadata."""
+
+    results: Tuple[KBArticleResult, ...]
+    fused: Tuple[HybridFusedCandidate, ...]
+    dense_candidate_count: int
+    lexical_candidate_count: int
+    k_rrf: int
+    dense_weight: float
+    lexical_weight: float

@@ -48,6 +48,9 @@ DEFAULT_LEASE_TIMEOUT_SECONDS = 300.0
 DEFAULT_STAGING_TTL_SECONDS = 86_400
 DEFAULT_PART_TTL_SECONDS = 3_600
 DEFAULT_LOCAL_FILES_ONLY = True
+DEFAULT_STRUCTURE_AWARE_V2 = False
+DEFAULT_PROSE_OVERLAP_TOKENS = 0
+DEFAULT_LEVEL2_PROSE_WINDOW_TOKENS: Optional[int] = None
 
 DEFAULT_INGESTION_POSTGRES_HOST = "localhost"
 DEFAULT_INGESTION_POSTGRES_PORT = 5435
@@ -147,6 +150,18 @@ def _parse_env_bool(name: str, default: bool) -> bool:
 def _parse_env_int(name: str, default: int) -> int:
     raw = os.environ.get(name)
     if raw is None:
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError as exc:
+        raise IngestionConfigError(
+            f"Invalid {name} value {raw!r}: must be integer"
+        ) from exc
+
+
+def _parse_env_optional_int(name: str, default: Optional[int]) -> Optional[int]:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
         return default
     try:
         return int(raw.strip())
@@ -261,6 +276,9 @@ class IngestionConfig:
     staging_ttl_seconds: int = DEFAULT_STAGING_TTL_SECONDS
     part_ttl_seconds: int = DEFAULT_PART_TTL_SECONDS
     local_files_only: bool = DEFAULT_LOCAL_FILES_ONLY
+    structure_aware_v2: bool = DEFAULT_STRUCTURE_AWARE_V2
+    prose_overlap_tokens: int = DEFAULT_PROSE_OVERLAP_TOKENS
+    level2_window_tokens: Optional[int] = DEFAULT_LEVEL2_PROSE_WINDOW_TOKENS
 
     def __post_init__(self) -> None:
         cleaned_dir = _require_non_empty_str(self.staging_dir, "staging_dir")
@@ -333,6 +351,25 @@ class IngestionConfig:
         _require_int_range(self.staging_ttl_seconds, "staging_ttl_seconds", minimum=60)
         _require_int_range(self.part_ttl_seconds, "part_ttl_seconds", minimum=60)
         _require_bool(self.local_files_only, "local_files_only")
+        _require_bool(self.structure_aware_v2, "structure_aware_v2")
+        if self.level2_window_tokens is not None:
+            _require_int_range(
+                self.level2_window_tokens,
+                "level2_window_tokens",
+                minimum=64,
+                maximum=self.embed_max_tokens,
+            )
+        active_window = (
+            self.level2_window_tokens
+            if self.level2_window_tokens is not None
+            else self.embed_max_tokens
+        )
+        _require_int_range(
+            self.prose_overlap_tokens,
+            "prose_overlap_tokens",
+            minimum=0,
+            maximum=min(128, max(0, active_window - 33)),
+        )
 
     @classmethod
     def from_env(cls) -> IngestionConfig:
@@ -387,6 +424,15 @@ class IngestionConfig:
             ),
             local_files_only=_parse_env_bool(
                 "RAG_INGESTION_LOCAL_FILES_ONLY", DEFAULT_LOCAL_FILES_ONLY
+            ),
+            structure_aware_v2=_parse_env_bool(
+                "RAG_INGESTION_STRUCTURE_AWARE_V2", DEFAULT_STRUCTURE_AWARE_V2
+            ),
+            prose_overlap_tokens=_parse_env_int(
+                "RAG_INGESTION_PROSE_OVERLAP_TOKENS", DEFAULT_PROSE_OVERLAP_TOKENS
+            ),
+            level2_window_tokens=_parse_env_optional_int(
+                "RAG_INGESTION_LEVEL2_WINDOW_TOKENS", DEFAULT_LEVEL2_PROSE_WINDOW_TOKENS
             ),
         )
 

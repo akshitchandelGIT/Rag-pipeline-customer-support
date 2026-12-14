@@ -1,0 +1,1494 @@
+{
+  "experiment": "Exp 7: Combined End-to-End Validation Representative Queries",
+  "generated_utc": "2026-12-14T11:10:02Z",
+  "m7": {
+    "counts": {
+      "improved": 3,
+      "regressed_or_tradeoff": 1,
+      "exact_perfect_ties": 15
+    },
+    "selected_examples": [
+      {
+        "case_id": "EVAL-ORGB-011",
+        "corpus": "M7",
+        "outcome": "improved",
+        "note": "Combined Phase B + Hybrid RRF outperforms baseline / Dense-only",
+        "query": "What is VertexFlow's standard return window for monthly and annual plans?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 0.0,
+          "recall_at_5": 0.0,
+          "mrr_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5476,
+              "rerank_score": 3.097,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Scope]",
+              "snippet": "This policy covers VertexFlow Pipeline and VertexFlow Vault subscriptions on monthly and annual terms, along with paid connector packs. It applies to refunds posted through the billing platform and to account credits. It does not cover card"
+            },
+            {
+              "rank": 2,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4515,
+              "rerank_score": 2.8679,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Exceptions]",
+              "snippet": "The CFO may authorize a return outside the standard window when VertexFlow caused the delay, for example through a failed invoice run or a misissued statement. The exception record must describe the root cause in writing. The Accounts Desk "
+            },
+            {
+              "rank": 3,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5565,
+              "rerank_score": -0.7487,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Purpose]",
+              "snippet": "This policy sets out when VertexFlow may return subscription fees, who must approve each refund by value, and the records every refund must carry. It aims to keep refund decisions uniform across the Accounts Desk and Support, and to make ev"
+            },
+            {
+              "rank": 4,
+              "document_id": "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3487,
+              "rerank_score": -4.4117,
+              "breadcrumb": "[Document: Ticket Prioritization and Escalation SOP > Severity Definitions]",
+              "snippet": "VertexFlow uses four severity levels, labeled Sev 1 through Sev 4.\n\n\n**Sev 1 \u2013 Blocking.** Pipelines for the whole tenant have stopped, or confirmed data corruption affects every user of the tenant. Examples include a total pipeline halt ac"
+            },
+            {
+              "rank": 5,
+              "document_id": "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4653,
+              "rerank_score": -4.8404,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The VertexFlow Support Desk is where your team manages customer requests, shared help content, and operational escalations. Each VertexFlow workspace is isolated from every other organization. Only people you explicitly add can view your re"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 0.0,
+          "recall_at_5": 0.0,
+          "mrr_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5476,
+              "rerank_score": 3.097,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Scope]",
+              "snippet": "This policy covers VertexFlow Pipeline and VertexFlow Vault subscriptions on monthly and annual terms, along with paid connector packs. It applies to refunds posted through the billing platform and to account credits. It does not cover card"
+            },
+            {
+              "rank": 2,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4515,
+              "rerank_score": 2.8679,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Exceptions]",
+              "snippet": "The CFO may authorize a return outside the standard window when VertexFlow caused the delay, for example through a failed invoice run or a misissued statement. The exception record must describe the root cause in writing. The Accounts Desk "
+            },
+            {
+              "rank": 3,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5565,
+              "rerank_score": -0.7487,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Purpose]",
+              "snippet": "This policy sets out when VertexFlow may return subscription fees, who must approve each refund by value, and the records every refund must carry. It aims to keep refund decisions uniform across the Accounts Desk and Support, and to make ev"
+            },
+            {
+              "rank": 4,
+              "document_id": "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3487,
+              "rerank_score": -4.4117,
+              "breadcrumb": "[Document: Ticket Prioritization and Escalation SOP > Severity Definitions]",
+              "snippet": "VertexFlow uses four severity levels, labeled Sev 1 through Sev 4.\n\n\n**Sev 1 \u2013 Blocking.** Pipelines for the whole tenant have stopped, or confirmed data corruption affects every user of the tenant. Examples include a total pipeline halt ac"
+            },
+            {
+              "rank": 5,
+              "document_id": "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4653,
+              "rerank_score": -4.8404,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The VertexFlow Support Desk is where your team manages customer requests, shared help content, and operational escalations. Each VertexFlow workspace is isolated from every other organization. Only people you explicitly add can view your re"
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 0.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.25,
+          "ndcg_at_5": 0.4307,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5476,
+              "rerank_score": 3.097,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Scope]",
+              "snippet": "This policy covers VertexFlow Pipeline and VertexFlow Vault subscriptions on monthly and annual terms, along with paid connector packs. It applies to refunds posted through the billing platform and to account credits. It does not cover card"
+            },
+            {
+              "rank": 2,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4515,
+              "rerank_score": 2.8679,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Exceptions]",
+              "snippet": "The CFO may authorize a return outside the standard window when VertexFlow caused the delay, for example through a failed invoice run or a misissued statement. The exception record must describe the root cause in writing. The Accounts Desk "
+            },
+            {
+              "rank": 3,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5565,
+              "rerank_score": -0.7487,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Purpose]",
+              "snippet": "This policy sets out when VertexFlow may return subscription fees, who must approve each refund by value, and the records every refund must carry. It aims to keep refund decisions uniform across the Accounts Desk and Support, and to make ev"
+            },
+            {
+              "rank": 4,
+              "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              "chunk_index": 2,
+              "relevance_grade": 2,
+              "retrieval_score": 0.2911,
+              "rerank_score": -0.965,
+              "breadcrumb": "[Document: Refund Eligibility and Approval Policy > Refund Eligibility]",
+              "snippet": "### Standard Return Window\n\nMonthly subscribers may request a full refund of the latest invoice within 7 days of the billing date. Annual subscribers may request a refund within 21 days of the annual billing date, calculated as the unused w"
+            },
+            {
+              "rank": 5,
+              "document_id": "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3487,
+              "rerank_score": -4.4117,
+              "breadcrumb": "[Document: Ticket Prioritization and Escalation SOP > Severity Definitions]",
+              "snippet": "VertexFlow uses four severity levels, labeled Sev 1 through Sev 4.\n\n\n**Sev 1 \u2013 Blocking.** Pipelines for the whole tenant have stopped, or confirmed data corruption affects every user of the tenant. Examples include a total pipeline halt ac"
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "EVAL-ORGB-004",
+        "corpus": "M7",
+        "outcome": "improved",
+        "note": "Combined Phase B + Hybrid RRF outperforms baseline / Dense-only",
+        "query": "What happens if my VertexFlow sign-in link expires, and what is the lockout period after failed login attempts?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 0.0,
+          "recall_at_5": 0.0,
+          "mrr_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 9,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6667,
+              "rerank_score": 1.6114,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Recovery Limitations]",
+              "snippet": "VertexFlow does not reset passwords by phone, SMS, or chat. Support staff will never request your backup codes, sign-in links, or security key details. A sign-in link is for your use only.\n\n\nIf you lose both your email access and your recov"
+            },
+            {
+              "rank": 2,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.638,
+              "rerank_score": 0.4958,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting > Sign-In Link Not Arriving]",
+              "snippet": "Check your spam or quarantine folder. Confirm that the address matches the one registered on your profile. VertexFlow sends at most two sign-in links every 15 minutes. If you have reached that limit, wait before requesting another."
+            },
+            {
+              "rank": 3,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6476,
+              "rerank_score": -0.6033,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > When a Reset Is Necessary]",
+              "snippet": "A password reset is appropriate in these situations:\n\n\n- You no longer remember your password.\n- VertexFlow displayed a notice that your account was accessed from a new location.\n- Your administrator has placed your account in a forced-rese"
+            },
+            {
+              "rank": 4,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6214,
+              "rerank_score": -0.8465,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Step-by-Step Reset Instructions]",
+              "snippet": "1. On the VertexFlow sign-in screen, select Trouble signing in.\n2. Choose Email me a sign-in link, then enter your registered work email address.\n3. Open the message from VertexFlow Identity. The link is valid for 20 minutes and works once."
+            },
+            {
+              "rank": 5,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 10,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5448,
+              "rerank_score": -1.8745,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > When to Contact Support]",
+              "snippet": "Contact VertexFlow Support if:\n\n\n- You followed this guide and still cannot sign in.\n- You see sign-in activity you do not recognize.\n- Your workspace manager is unavailable and you cannot complete recovery.\n\n\nInclude your workspace name an"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 5,
+              "relevance_grade": 2,
+              "retrieval_score": 0.6908,
+              "rerank_score": 3.7782,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Sign-In Link Not Arriving\n\nCheck your spam or quarantine folder. Confirm that the address matches the one registered on your profile. VertexFlow sends at most two sign-in links every 15 minutes. If you have reached that limit, wait befo"
+            },
+            {
+              "rank": 2,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6667,
+              "rerank_score": 1.6114,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Recovery Limitations]",
+              "snippet": "VertexFlow does not reset passwords by phone, SMS, or chat. Support staff will never request your backup codes, sign-in links, or security key details. A sign-in link is for your use only.\n\n\nIf you lose both your email access and your recov"
+            },
+            {
+              "rank": 3,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 6,
+              "relevance_grade": 2,
+              "retrieval_score": 0.5899,
+              "rerank_score": 1.4134,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Security Key Not Recognized\n\nMake sure the key is inserted or tapped when prompted, and that your browser allows security key access. Keys registered on a different VertexFlow account cannot be used. Try a different USB port if the key "
+            },
+            {
+              "rank": 4,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6476,
+              "rerank_score": -0.6033,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > When a Reset Is Necessary]",
+              "snippet": "A password reset is appropriate in these situations:\n\n\n- You no longer remember your password.\n- VertexFlow displayed a notice that your account was accessed from a new location.\n- Your administrator has placed your account in a forced-rese"
+            },
+            {
+              "rank": 5,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6214,
+              "rerank_score": -0.8465,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Step-by-Step Reset Instructions]",
+              "snippet": "1. On the VertexFlow sign-in screen, select Trouble signing in.\n2. Choose Email me a sign-in link, then enter your registered work email address.\n3. Open the message from VertexFlow Identity. The link is valid for 20 minutes and works once."
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 5,
+              "relevance_grade": 2,
+              "retrieval_score": 0.6908,
+              "rerank_score": 3.7782,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Sign-In Link Not Arriving\n\nCheck your spam or quarantine folder. Confirm that the address matches the one registered on your profile. VertexFlow sends at most two sign-in links every 15 minutes. If you have reached that limit, wait befo"
+            },
+            {
+              "rank": 2,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6667,
+              "rerank_score": 1.6114,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Recovery Limitations]",
+              "snippet": "VertexFlow does not reset passwords by phone, SMS, or chat. Support staff will never request your backup codes, sign-in links, or security key details. A sign-in link is for your use only.\n\n\nIf you lose both your email access and your recov"
+            },
+            {
+              "rank": 3,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 6,
+              "relevance_grade": 2,
+              "retrieval_score": 0.5899,
+              "rerank_score": 1.4134,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Security Key Not Recognized\n\nMake sure the key is inserted or tapped when prompted, and that your browser allows security key access. Keys registered on a different VertexFlow account cannot be used. Try a different USB port if the key "
+            },
+            {
+              "rank": 4,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6476,
+              "rerank_score": -0.6033,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > When a Reset Is Necessary]",
+              "snippet": "A password reset is appropriate in these situations:\n\n\n- You no longer remember your password.\n- VertexFlow displayed a notice that your account was accessed from a new location.\n- Your administrator has placed your account in a forced-rese"
+            },
+            {
+              "rank": 5,
+              "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6214,
+              "rerank_score": -0.8465,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Step-by-Step Reset Instructions]",
+              "snippet": "1. On the VertexFlow sign-in screen, select Trouble signing in.\n2. Choose Email me a sign-in link, then enter your registered work email address.\n3. Open the message from VertexFlow Identity. The link is valid for 20 minutes and works once."
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "EVAL-ORGA-005",
+        "corpus": "M7",
+        "outcome": "regressed_or_tradeoff",
+        "note": "Lower nDCG@5 or rank swap within Top-5 vs baseline / Dense-only",
+        "query": "Why can't a newly added colleague view any tickets in the shared workspace queue?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 0.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.3333,
+          "ndcg_at_5": 0.5,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3439,
+              "rerank_score": -2.1483,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The Nexora Cloud Support Platform gives your team a single place to manage customer conversations, knowledge articles, and service requests. Each Nexora Cloud workspace is isolated from other organizations, and only members you invite can v"
+            },
+            {
+              "rank": 2,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3471,
+              "rerank_score": -2.3842,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Common Mistakes]",
+              "snippet": "Several issues appear frequently in new workspaces. Avoid these to save time later:\n\n\n- **Skipping business hours setup.** Without a schedule, SLA timers run continuously, which can produce misleading breach alerts on weekends.\n- **Assignin"
+            },
+            {
+              "rank": 3,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 9,
+              "relevance_grade": 2,
+              "retrieval_score": 0.5733,
+              "rerank_score": -3.3901,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Troubleshooting Guidance > Team Member Cannot See Tickets]",
+              "snippet": "Open the member's profile on the Members page and confirm two things: that the member belongs to at least one team, and that the team has access to the ticket queue. Members without a team assignment see only tickets assigned directly to th"
+            },
+            {
+              "rank": 4,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 10,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2192,
+              "rerank_score": -5.4246,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Troubleshooting Guidance > Business Hours Appear Incorrect]",
+              "snippet": "Check the time zone in Settings, then Workspace Profile. A mismatched time zone is the most common cause of incorrect SLA timers. Changes take effect for tickets created after the update.\n\n\nIf you still need help, open a ticket from the Sup"
+            },
+            {
+              "rank": 5,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2306,
+              "rerank_score": -7.6963,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Navigation and Basic Platform Usage]",
+              "snippet": "The left sidebar contains the main areas of the platform:\n\n\n- **Inbox** shows all open conversations assigned to you or your teams.\n- **Tickets** lists service requests, including those created from email, chat, and the web form.\n- **Knowle"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 0.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.25,
+          "ndcg_at_5": 0.4307,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3439,
+              "rerank_score": -2.1483,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The Nexora Cloud Support Platform gives your team a single place to manage customer conversations, knowledge articles, and service requests. Each Nexora Cloud workspace is isolated from other organizations, and only members you invite can v"
+            },
+            {
+              "rank": 2,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3471,
+              "rerank_score": -2.3842,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Common Mistakes]",
+              "snippet": "Several issues appear frequently in new workspaces. Avoid these to save time later:\n\n\n- **Skipping business hours setup.** Without a schedule, SLA timers run continuously, which can produce misleading breach alerts on weekends.\n- **Assignin"
+            },
+            {
+              "rank": 3,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2192,
+              "rerank_score": -5.4246,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Troubleshooting Guidance > Business Hours Appear Incorrect]",
+              "snippet": "Check the time zone in Settings, then Workspace Profile. A mismatched time zone is the most common cause of incorrect SLA timers. Changes take effect for tickets created after the update.\n\n\nIf you still need help, open a ticket from the Sup"
+            },
+            {
+              "rank": 4,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 7,
+              "relevance_grade": 2,
+              "retrieval_score": 0.3538,
+              "rerank_score": -7.4581,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Troubleshooting Guidance]",
+              "snippet": "### Verification Email Not Received\n\nCheck your spam or junk folder first. If the message is not there, confirm that the address is typed correctly in Settings, then choose Resend Verification. Verification messages are limited to five atte"
+            },
+            {
+              "rank": 5,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 4,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2306,
+              "rerank_score": -7.6963,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Navigation and Basic Platform Usage]",
+              "snippet": "The left sidebar contains the main areas of the platform:\n\n\n- **Inbox** shows all open conversations assigned to you or your teams.\n- **Tickets** lists service requests, including those created from email, chat, and the web form.\n- **Knowle"
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 0.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.25,
+          "ndcg_at_5": 0.4307,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3439,
+              "rerank_score": -2.1483,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The Nexora Cloud Support Platform gives your team a single place to manage customer conversations, knowledge articles, and service requests. Each Nexora Cloud workspace is isolated from other organizations, and only members you invite can v"
+            },
+            {
+              "rank": 2,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3471,
+              "rerank_score": -2.3842,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Common Mistakes]",
+              "snippet": "Several issues appear frequently in new workspaces. Avoid these to save time later:\n\n\n- **Skipping business hours setup.** Without a schedule, SLA timers run continuously, which can produce misleading breach alerts on weekends.\n- **Assignin"
+            },
+            {
+              "rank": 3,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2192,
+              "rerank_score": -5.4246,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Troubleshooting Guidance > Business Hours Appear Incorrect]",
+              "snippet": "Check the time zone in Settings, then Workspace Profile. A mismatched time zone is the most common cause of incorrect SLA timers. Changes take effect for tickets created after the update.\n\n\nIf you still need help, open a ticket from the Sup"
+            },
+            {
+              "rank": 4,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 7,
+              "relevance_grade": 2,
+              "retrieval_score": 0.3538,
+              "rerank_score": -7.4581,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Troubleshooting Guidance]",
+              "snippet": "### Verification Email Not Received\n\nCheck your spam or junk folder first. If the message is not there, confirm that the address is typed correctly in Settings, then choose Resend Verification. Verification messages are limited to five atte"
+            },
+            {
+              "rank": 5,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 4,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2306,
+              "rerank_score": -7.6963,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Navigation and Basic Platform Usage]",
+              "snippet": "The left sidebar contains the main areas of the platform:\n\n\n- **Inbox** shows all open conversations assigned to you or your teams.\n- **Tickets** lists service requests, including those created from email, chat, and the web form.\n- **Knowle"
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "EVAL-ORGA-001",
+        "corpus": "M7",
+        "outcome": "unchanged",
+        "note": "Exact 1.0000 nDCG@5 / Recall@5 parity across Dense & Combined RRF (hybrid neutral)",
+        "query": "How long are Nexora Cloud workspace invitation links valid, and how do I resend one?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 1,
+              "relevance_grade": 2,
+              "retrieval_score": 0.7405,
+              "rerank_score": 7.0274,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The Nexora Cloud Support Platform gives your team a single place to manage customer conversations, knowledge articles, and service requests. Each Nexora Cloud workspace is isolated from other organizations, and only members you invite can v"
+            },
+            {
+              "rank": 2,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5914,
+              "rerank_score": 2.5302,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting > Reset Link Not Received]",
+              "snippet": "Confirm the address matches the one on your account. Check your spam folder, then wait five minutes before requesting another link. Nexora Cloud limits reset requests to three per hour per account."
+            },
+            {
+              "rank": 3,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4905,
+              "rerank_score": 0.8741,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Step-by-Step Reset Instructions]",
+              "snippet": "1. Go to the Nexora Cloud sign-in page and select Forgot password.\n2. Enter the work email address associated with your Nexora Cloud account.\n3. Select Send Reset Link. The message is sent to that address and expires after 30 minutes.\n4. Op"
+            },
+            {
+              "rank": 4,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.541,
+              "rerank_score": -1.3085,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Overview]",
+              "snippet": "Welcome to Nexora Cloud. This guide walks you through setting up your workspace, understanding the main navigation, and completing the first actions most customers take in their first week. It is written for account owners and team members "
+            },
+            {
+              "rank": 5,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 9,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4383,
+              "rerank_score": -1.468,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Recovery Limitations]",
+              "snippet": "Nexora Cloud cannot reset your password through phone calls, text messages, or social media messages. Support staff will never ask you to read out a reset code or share a link with them.\n\n\nIf you lose access to your email account and your v"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 1,
+              "relevance_grade": 2,
+              "retrieval_score": 0.7405,
+              "rerank_score": 7.0274,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The Nexora Cloud Support Platform gives your team a single place to manage customer conversations, knowledge articles, and service requests. Each Nexora Cloud workspace is isolated from other organizations, and only members you invite can v"
+            },
+            {
+              "rank": 2,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6154,
+              "rerank_score": 3.3449,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Reset Link Not Received\n\nConfirm the address matches the one on your account. Check your spam folder, then wait five minutes before requesting another link. Nexora Cloud limits reset requests to three per hour per account.\n\n### Reset Li"
+            },
+            {
+              "rank": 3,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4905,
+              "rerank_score": 0.8741,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Step-by-Step Reset Instructions]",
+              "snippet": "1. Go to the Nexora Cloud sign-in page and select Forgot password.\n2. Enter the work email address associated with your Nexora Cloud account.\n3. Select Send Reset Link. The message is sent to that address and expires after 30 minutes.\n4. Op"
+            },
+            {
+              "rank": 4,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4117,
+              "rerank_score": -0.7184,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Verification Code Rejected\n\nCodes change every 30 seconds. Make sure your device clock is set to automatic time. If the code continues to fail, confirm that you are using the correct authenticator entry for your Nexora Cloud account.\n\n#"
+            },
+            {
+              "rank": 5,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.541,
+              "rerank_score": -1.3085,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Overview]",
+              "snippet": "Welcome to Nexora Cloud. This guide walks you through setting up your workspace, understanding the main navigation, and completing the first actions most customers take in their first week. It is written for account owners and team members "
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 1,
+              "relevance_grade": 2,
+              "retrieval_score": 0.7405,
+              "rerank_score": 7.0274,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Introduction]",
+              "snippet": "The Nexora Cloud Support Platform gives your team a single place to manage customer conversations, knowledge articles, and service requests. Each Nexora Cloud workspace is isolated from other organizations, and only members you invite can v"
+            },
+            {
+              "rank": 2,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6154,
+              "rerank_score": 3.3449,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Reset Link Not Received\n\nConfirm the address matches the one on your account. Check your spam folder, then wait five minutes before requesting another link. Nexora Cloud limits reset requests to three per hour per account.\n\n### Reset Li"
+            },
+            {
+              "rank": 3,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4905,
+              "rerank_score": 0.8741,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Step-by-Step Reset Instructions]",
+              "snippet": "1. Go to the Nexora Cloud sign-in page and select Forgot password.\n2. Enter the work email address associated with your Nexora Cloud account.\n3. Select Send Reset Link. The message is sent to that address and expires after 30 minutes.\n4. Op"
+            },
+            {
+              "rank": 4,
+              "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4117,
+              "rerank_score": -0.7184,
+              "breadcrumb": "[Document: Password Reset and Account Recovery > Troubleshooting]",
+              "snippet": "### Verification Code Rejected\n\nCodes change every 30 seconds. Make sure your device clock is set to automatic time. If the code continues to fail, confirm that you are using the correct authenticator entry for your Nexora Cloud account.\n\n#"
+            },
+            {
+              "rank": 5,
+              "document_id": "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.541,
+              "rerank_score": -1.3085,
+              "breadcrumb": "[Document: Getting Started with the Support Platform > Overview]",
+              "snippet": "Welcome to Nexora Cloud. This guide walks you through setting up your workspace, understanding the main navigation, and completing the first actions most customers take in their first week. It is written for account owners and team members "
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "m10": {
+    "counts": {
+      "improved": 1,
+      "regressed_or_tradeoff": 4,
+      "exact_perfect_ties": 13
+    },
+    "selected_examples": [
+      {
+        "case_id": "M10-ORGA-011",
+        "corpus": "M10",
+        "outcome": "improved",
+        "note": "Combined Phase B + Hybrid RRF outperforms baseline / Dense-only",
+        "query": "How many days does the company have to fulfill a customer's personal data access request, who reviews third-party details, and what happens to staff who access records without a business reason?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 1.0,
+          "recall_at_5": 0.5,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.8262,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 5,
+              "relevance_grade": 2,
+              "retrieval_score": 0.7428,
+              "rerank_score": 5.7608,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > Page 1 > 3. Data Access]",
+              "snippet": "3. Data Access\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a veri"
+            },
+            {
+              "rank": 2,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4438,
+              "rerank_score": -0.7128,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > Page 2 > 4. Information Correction]",
+              "snippet": "4. Information Correction\nCustomers can correct inaccurate personal information at any time from the Account details\npage. Changes to name, delivery address and contact details take effect immediately. Changes\nto date of birth require suppo"
+            },
+            {
+              "rank": 3,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 11,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6302,
+              "rerank_score": -0.7908,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > Page 2 > 6. Privacy Complaints]",
+              "snippet": "6. Privacy Complaints\nA customer who believes their personal information has been misused, disclosed or retained for\ntoo long may make a privacy complaint. Privacy complaints are classified as High priority under\nthe Customer Complaint Hand"
+            },
+            {
+              "rank": 4,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.618,
+              "rerank_score": -3.5773,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > Page 1 > 1. Introduction]",
+              "snippet": "1. Introduction\nThis policy explains what personal information The Company collects from customers, how it is\nused, how customers can access and correct it, how long it is kept, and how privacy complaints\nare handled. It applies to all staf"
+            },
+            {
+              "rank": 5,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 9,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5322,
+              "rerank_score": -4.2069,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 5. Data Retention > Page 2 | Type: table | Table: 5. Data Retention (Part 1/1)]\nTableID: tbl-002 | Columns: Record type | Retention period | Reason\nRow 1: Record type = Active account data | Retention period = Duration of account plus 14 days after closure | Reason = Service provision\nRow 2: Record type = Order and invoice records | Retention period = 7 years from transaction date | Reason = Tax and finance regulations\nRow 3: Record type = Support case records | Retention period = 3 years from case closure | Reason = Complaint handling and audit\nRow 4: Record type = Call recordings | Retention period = 90 days unless linked to an open complaint | Reason = Quality assurance\nRow 5: Record type = Marketing consent records | Retention period = Until consent is withdrawn, plus 2 years | Reason = Evidence of lawful processing",
+              "snippet": "[Document: Data Privacy and Customer Information Policy > 5. Data Retention > Page 2 | Type: table | Table: 5. Data Retention (Part 1/1)]\nTableID: tbl-002 | Columns: Record type | Retention period | Reason\nRow 1: Record type = Active accoun"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 4,
+              "relevance_grade": 2,
+              "retrieval_score": 0.7502,
+              "rerank_score": 5.7565,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+              "snippet": "Customers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1"
+            },
+            {
+              "rank": 2,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4479,
+              "rerank_score": -0.499,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 4. Information Correction (Page 2)]",
+              "snippet": "Customers can correct inaccurate personal information at any time from the Account details\npage. Changes to name, delivery address and contact details take effect immediately. Changes\nto date of birth require supporting evidence and are rev"
+            },
+            {
+              "rank": 3,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6342,
+              "rerank_score": -0.5544,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 6. Privacy Complaints (Page 2)]",
+              "snippet": "A customer who believes their personal information has been misused, disclosed or retained for\ntoo long may make a privacy complaint. Privacy complaints are classified as High priority under\nthe Customer Complaint Handling Procedure and are"
+            },
+            {
+              "rank": 4,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5322,
+              "rerank_score": -4.2069,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 5. Data Retention > Page 2 | Type: table | Table: 5. Data Retention (Part 1/1)]\nTableID: tbl-002 | Columns: Record type | Retention period | Reason\nRow 1: Record type = Active account data | Retention period = Duration of account plus 14 days after closure | Reason = Service provision\nRow 2: Record type = Order and invoice records | Retention period = 7 years from transaction date | Reason = Tax and finance regulations\nRow 3: Record type = Support case records | Retention period = 3 years from case closure | Reason = Complaint handling and audit\nRow 4: Record type = Call recordings | Retention period = 90 days unless linked to an open complaint | Reason = Quality assurance\nRow 5: Record type = Marketing consent records | Retention period = Until consent is withdrawn, plus 2 years | Reason = Evidence of lawful processing",
+              "snippet": "[Document: Data Privacy and Customer Information Policy > 5. Data Retention > Page 2 | Type: table | Table: 5. Data Retention (Part 1/1)]\nTableID: tbl-002 | Columns: Record type | Retention period | Reason\nRow 1: Record type = Active accoun"
+            },
+            {
+              "rank": 5,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6524,
+              "rerank_score": -4.2274,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 1. Introduction (Page 1)]",
+              "snippet": "Owner: Legal Department, Technical Support | Version 2.1 | Internal use\n\n\nThis policy explains what personal information The Company collects from customers, how it is\nused, how customers can access and correct it, how long it is kept, and "
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 4,
+              "relevance_grade": 2,
+              "retrieval_score": 0.7502,
+              "rerank_score": 5.7565,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+              "snippet": "Customers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1"
+            },
+            {
+              "rank": 2,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4479,
+              "rerank_score": -0.499,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 4. Information Correction (Page 2)]",
+              "snippet": "Customers can correct inaccurate personal information at any time from the Account details\npage. Changes to name, delivery address and contact details take effect immediately. Changes\nto date of birth require supporting evidence and are rev"
+            },
+            {
+              "rank": 3,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6342,
+              "rerank_score": -0.5544,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 6. Privacy Complaints (Page 2)]",
+              "snippet": "A customer who believes their personal information has been misused, disclosed or retained for\ntoo long may make a privacy complaint. Privacy complaints are classified as High priority under\nthe Customer Complaint Handling Procedure and are"
+            },
+            {
+              "rank": 4,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5322,
+              "rerank_score": -4.2069,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 5. Data Retention > Page 2 | Type: table | Table: 5. Data Retention (Part 1/1)]\nTableID: tbl-002 | Columns: Record type | Retention period | Reason\nRow 1: Record type = Active account data | Retention period = Duration of account plus 14 days after closure | Reason = Service provision\nRow 2: Record type = Order and invoice records | Retention period = 7 years from transaction date | Reason = Tax and finance regulations\nRow 3: Record type = Support case records | Retention period = 3 years from case closure | Reason = Complaint handling and audit\nRow 4: Record type = Call recordings | Retention period = 90 days unless linked to an open complaint | Reason = Quality assurance\nRow 5: Record type = Marketing consent records | Retention period = Until consent is withdrawn, plus 2 years | Reason = Evidence of lawful processing",
+              "snippet": "[Document: Data Privacy and Customer Information Policy > 5. Data Retention > Page 2 | Type: table | Table: 5. Data Retention (Part 1/1)]\nTableID: tbl-002 | Columns: Record type | Retention period | Reason\nRow 1: Record type = Active accoun"
+            },
+            {
+              "rank": 5,
+              "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.6524,
+              "rerank_score": -4.2274,
+              "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 1. Introduction (Page 1)]",
+              "snippet": "Owner: Legal Department, Technical Support | Version 2.1 | Internal use\n\n\nThis policy explains what personal information The Company collects from customers, how it is\nused, how customers can access and correct it, how long it is kept, and "
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "M10-ORGB-003",
+        "corpus": "M10",
+        "outcome": "regressed_or_tradeoff",
+        "note": "Lower nDCG@5 or rank swap within Top-5 vs baseline / Dense-only",
+        "query": "How do you test whether a 'Cannot reach server' problem is caused by a VPN or workplace firewall rather than an application fault?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 13,
+              "relevance_grade": 2,
+              "retrieval_score": 0.5798,
+              "rerank_score": 1.5713,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems > Page 2 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Test | Expected result | If it fails\nRow 1: Test = Open another website | Expected result = Page loads normally | If it fails = Customer's internet connection is the cause\nRow 2: Test = Switch between Wi-Fi and mobile data | Expected result = Application connects on one network | If it fails = Check firewall or workplace network restrictions\nRow 3: Test = Disable virtual private network | Expected result = Application connects | If it fails = Ask customer to allow the application through the VPN\nRow 4: Test = Check service status page | Expected result = All services operational | If it fails = Wait for resolution and communicate status to customer",
+              "snippet": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems > Page 2 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Test | Expected result | If it fails\nRow 1: Test = Open another website | Expecte"
+            },
+            {
+              "rank": 2,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 12,
+              "relevance_grade": 1,
+              "retrieval_score": 0.5101,
+              "rerank_score": 1.4075,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > Page 2 > 5. Connectivity Problems]",
+              "snippet": "5. Connectivity Problems\nConnectivity problems are separate from application faults. They are shown by messages such\nas Cannot reach server or Connection lost. Before raising a ticket, confirm the customer's\nconnection is working by loading"
+            },
+            {
+              "rank": 3,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.303,
+              "rerank_score": -7.8179,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > Page 1 > 2. Common Application Issues]",
+              "snippet": "2. Common Application Issues"
+            },
+            {
+              "rank": 4,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2414,
+              "rerank_score": -8.9544,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 2. Common Application Issues > Page 1 | Type: table | Table: 2. Common Application Issues (Part 1/1)]\nTableID: tbl-001 | Columns: Symptom | Likely cause | Reference\nRow 1: Symptom = Page does not load or shows a blank screen | Likely cause = Cached files from an older version, or extension conflict | Reference = Section 4.1\nRow 2: Symptom = Features are missing or greyed out | Likely cause = Subscription plan does not include the feature | Reference = Subscription Management Guide\nRow 3: Symptom = Changes not saved | Likely cause = Session expired during editing | Reference = Section 4.2\nRow 4: Symptom = Notifications not received | Likely cause = Notifications turned off at device or app level | Reference = Section 4.3\nRow 5: Symptom = Slow performance | Likely cause = Large local data cache or low device memory | Reference = Section 4.4",
+              "snippet": "[Document: Technical Troubleshooting Guide > 2. Common Application Issues > Page 1 | Type: table | Table: 2. Common Application Issues (Part 1/1)]\nTableID: tbl-001 | Columns: Symptom | Likely cause | Reference\nRow 1: Symptom = Page does not"
+            },
+            {
+              "rank": 5,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 6,
+              "relevance_grade": 0,
+              "retrieval_score": 0.1922,
+              "rerank_score": -9.0882,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > Page 1 > 4. Troubleshooting Steps]",
+              "snippet": "4. Troubleshooting Steps"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.7967,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 8,
+              "relevance_grade": 1,
+              "retrieval_score": 0.4973,
+              "rerank_score": 1.6789,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems (Page 2)]",
+              "snippet": "Connectivity problems are separate from application faults. They are shown by messages such\nas Cannot reach server or Connection lost. Before raising a ticket, confirm the customer's\nconnection is working by loading another website."
+            },
+            {
+              "rank": 2,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 9,
+              "relevance_grade": 2,
+              "retrieval_score": 0.5798,
+              "rerank_score": 1.5713,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems > Page 2 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Test | Expected result | If it fails\nRow 1: Test = Open another website | Expected result = Page loads normally | If it fails = Customer's internet connection is the cause\nRow 2: Test = Switch between Wi-Fi and mobile data | Expected result = Application connects on one network | If it fails = Check firewall or workplace network restrictions\nRow 3: Test = Disable virtual private network | Expected result = Application connects | If it fails = Ask customer to allow the application through the VPN\nRow 4: Test = Check service status page | Expected result = All services operational | If it fails = Wait for resolution and communicate status to customer",
+              "snippet": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems > Page 2 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Test | Expected result | If it fails\nRow 1: Test = Open another website | Expecte"
+            },
+            {
+              "rank": 3,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2414,
+              "rerank_score": -8.9544,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 2. Common Application Issues > Page 1 | Type: table | Table: 2. Common Application Issues (Part 1/1)]\nTableID: tbl-001 | Columns: Symptom | Likely cause | Reference\nRow 1: Symptom = Page does not load or shows a blank screen | Likely cause = Cached files from an older version, or extension conflict | Reference = Section 4.1\nRow 2: Symptom = Features are missing or greyed out | Likely cause = Subscription plan does not include the feature | Reference = Subscription Management Guide\nRow 3: Symptom = Changes not saved | Likely cause = Session expired during editing | Reference = Section 4.2\nRow 4: Symptom = Notifications not received | Likely cause = Notifications turned off at device or app level | Reference = Section 4.3\nRow 5: Symptom = Slow performance | Likely cause = Large local data cache or low device memory | Reference = Section 4.4",
+              "snippet": "[Document: Technical Troubleshooting Guide > 2. Common Application Issues > Page 1 | Type: table | Table: 2. Common Application Issues (Part 1/1)]\nTableID: tbl-001 | Columns: Symptom | Likely cause | Reference\nRow 1: Symptom = Page does not"
+            },
+            {
+              "rank": 4,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.1673,
+              "rerank_score": -9.225,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 4. Troubleshooting Steps > 4.4 Slow performance (Page 2)]",
+              "snippet": "1 Close other applications that are using significant memory or processor time.\n2 Clear the application's local cache from the Settings menu on mobile, or the Storage section\non desktop.\n3 Check the network speed. Performance is reduced on "
+            },
+            {
+              "rank": 5,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3007,
+              "rerank_score": -9.8418,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 1. Purpose and Use (Page 1)]",
+              "snippet": "Owner: Technical Support | Version 2.1 | Internal use\n\n\nThis guide sets out the standard troubleshooting steps for the most common issues reported by\ncustomers using The Company's web application and mobile applications. Agents should work\n"
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.7967,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 8,
+              "relevance_grade": 1,
+              "retrieval_score": 0.4973,
+              "rerank_score": 1.6789,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems (Page 2)]",
+              "snippet": "Connectivity problems are separate from application faults. They are shown by messages such\nas Cannot reach server or Connection lost. Before raising a ticket, confirm the customer's\nconnection is working by loading another website."
+            },
+            {
+              "rank": 2,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 9,
+              "relevance_grade": 2,
+              "retrieval_score": 0.5798,
+              "rerank_score": 1.5713,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems > Page 2 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Test | Expected result | If it fails\nRow 1: Test = Open another website | Expected result = Page loads normally | If it fails = Customer's internet connection is the cause\nRow 2: Test = Switch between Wi-Fi and mobile data | Expected result = Application connects on one network | If it fails = Check firewall or workplace network restrictions\nRow 3: Test = Disable virtual private network | Expected result = Application connects | If it fails = Ask customer to allow the application through the VPN\nRow 4: Test = Check service status page | Expected result = All services operational | If it fails = Wait for resolution and communicate status to customer",
+              "snippet": "[Document: Technical Troubleshooting Guide > 5. Connectivity Problems > Page 2 | Type: table | Table: Table 3 (Page 2) (Part 1/1)]\nTableID: tbl-003 | Columns: Test | Expected result | If it fails\nRow 1: Test = Open another website | Expecte"
+            },
+            {
+              "rank": 3,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 1,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2414,
+              "rerank_score": -8.9544,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 2. Common Application Issues > Page 1 | Type: table | Table: 2. Common Application Issues (Part 1/1)]\nTableID: tbl-001 | Columns: Symptom | Likely cause | Reference\nRow 1: Symptom = Page does not load or shows a blank screen | Likely cause = Cached files from an older version, or extension conflict | Reference = Section 4.1\nRow 2: Symptom = Features are missing or greyed out | Likely cause = Subscription plan does not include the feature | Reference = Subscription Management Guide\nRow 3: Symptom = Changes not saved | Likely cause = Session expired during editing | Reference = Section 4.2\nRow 4: Symptom = Notifications not received | Likely cause = Notifications turned off at device or app level | Reference = Section 4.3\nRow 5: Symptom = Slow performance | Likely cause = Large local data cache or low device memory | Reference = Section 4.4",
+              "snippet": "[Document: Technical Troubleshooting Guide > 2. Common Application Issues > Page 1 | Type: table | Table: 2. Common Application Issues (Part 1/1)]\nTableID: tbl-001 | Columns: Symptom | Likely cause | Reference\nRow 1: Symptom = Page does not"
+            },
+            {
+              "rank": 4,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.1673,
+              "rerank_score": -9.225,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 4. Troubleshooting Steps > 4.4 Slow performance (Page 2)]",
+              "snippet": "1 Close other applications that are using significant memory or processor time.\n2 Clear the application's local cache from the Settings menu on mobile, or the Storage section\non desktop.\n3 Check the network speed. Performance is reduced on "
+            },
+            {
+              "rank": 5,
+              "document_id": "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              "chunk_index": 0,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3007,
+              "rerank_score": -9.8418,
+              "breadcrumb": "[Document: Technical Troubleshooting Guide > 1. Purpose and Use (Page 1)]",
+              "snippet": "Owner: Technical Support | Version 2.1 | Internal use\n\n\nThis guide sets out the standard troubleshooting steps for the most common issues reported by\ncustomers using The Company's web application and mobile applications. Agents should work\n"
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "M10-ORGA-001",
+        "corpus": "M10",
+        "outcome": "regressed_or_tradeoff",
+        "note": "Lower nDCG@5 or rank swap within Top-5 vs baseline / Dense-only",
+        "query": "When an order is already in Packed status, can it still be cancelled and who must approve it?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.7967,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 4,
+              "relevance_grade": 1,
+              "retrieval_score": 0.6657,
+              "rerank_score": 5.9808,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 3. Cancellation Before Dispatch]",
+              "snippet": "3. Cancellation Before Dispatch\nCustomers can cancel an order directly from their account page while its status is Received or\nPicking. The system cancels the order automatically and releases any reserved stock. No agent\naction is needed, a"
+            },
+            {
+              "rank": 2,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 3,
+              "relevance_grade": 2,
+              "retrieval_score": 0.4558,
+              "rerank_score": 1.5138,
+              "breadcrumb": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Meaning = Payment confirmed, order queued for picking | Cancellation possible? = Yes, fully\nRow 2: Status = Picking | Meaning = Items are being collected in the warehouse | Cancellation possible? = Yes, fully, if the request is made before the packing scan\nRow 3: Status = Packed | Meaning = Parcel has been sealed and labelled | Cancellation possible? = Only with Operations Team approval\nRow 4: Status = Dispatched | Meaning = Parcel has been handed to the carrier | Cancellation possible? = No. Use the Shipping and Delivery Policy for returns\nRow 5: Status = Delivered | Meaning = Carrier has confirmed delivery | Cancellation possible? = No. Refer to the Customer Refund Policy",
+              "snippet": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Mean"
+            },
+            {
+              "rank": 3,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5145,
+              "rerank_score": 1.4393,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 2 > 5. Partial Cancellations]",
+              "snippet": "5. Partial Cancellations\nPartial cancellations allow a customer to remove one or more items from an order before\ndispatch without cancelling the whole order. The order total is recalculated, including any change\nto a bundle discount or free"
+            },
+            {
+              "rank": 4,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 11,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5034,
+              "rerank_score": 1.3763,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 2 > 7. Agent Responsibilities]",
+              "snippet": "7. Agent Responsibilities\nAgents may cancel an order on behalf of a customer only after verifying the account holder\nthrough the standard identity check. Agents must not cancel an order that has already been\ndispatched, even if the customer"
+            },
+            {
+              "rank": 5,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5586,
+              "rerank_score": 0.2417,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 3.1 Cancellation requested by a customer after payment failed]",
+              "snippet": "3.1 Cancellation requested by a customer after payment failed\nWhere payment was declined and the order was never confirmed, no refund is required and the\norder is removed automatically after 24 hours. Customers who see an order in their acc"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.6313,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 2,
+              "relevance_grade": 1,
+              "retrieval_score": 0.6792,
+              "rerank_score": 6.0723,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch (Page 1)]",
+              "snippet": "Customers can cancel an order directly from their account page while its status is Received or\nPicking. The system cancels the order automatically and releases any reserved stock. No agent\naction is needed, and the refund is issued within t"
+            },
+            {
+              "rank": 2,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5236,
+              "rerank_score": 2.2312,
+              "breadcrumb": "[Document: Order Cancellation Policy > 5. Partial Cancellations (Page 2)]",
+              "snippet": "Partial cancellations allow a customer to remove one or more items from an order before\ndispatch without cancelling the whole order. The order total is recalculated, including any change\nto a bundle discount or free-shipping threshold. The "
+            },
+            {
+              "rank": 3,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.552,
+              "rerank_score": 2.0281,
+              "breadcrumb": "[Document: Order Cancellation Policy > 7. Agent Responsibilities (Pages 2-3)]",
+              "snippet": "Agents may cancel an order on behalf of a customer only after verifying the account holder\nthrough the standard identity check. Agents must not cancel an order that has already been\ndispatched, even if the customer insists, and must instead"
+            },
+            {
+              "rank": 4,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 1,
+              "relevance_grade": 2,
+              "retrieval_score": 0.4558,
+              "rerank_score": 1.5138,
+              "breadcrumb": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Meaning = Payment confirmed, order queued for picking | Cancellation possible? = Yes, fully\nRow 2: Status = Picking | Meaning = Items are being collected in the warehouse | Cancellation possible? = Yes, fully, if the request is made before the packing scan\nRow 3: Status = Packed | Meaning = Parcel has been sealed and labelled | Cancellation possible? = Only with Operations Team approval\nRow 4: Status = Dispatched | Meaning = Parcel has been handed to the carrier | Cancellation possible? = No. Use the Shipping and Delivery Policy for returns\nRow 5: Status = Delivered | Meaning = Carrier has confirmed delivery | Cancellation possible? = No. Refer to the Customer Refund Policy",
+              "snippet": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Mean"
+            },
+            {
+              "rank": 5,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5846,
+              "rerank_score": 0.2745,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch > 3.1 Cancellation requested by a customer after payment failed (Page 1)]",
+              "snippet": "Where payment was declined and the order was never confirmed, no refund is required and the\norder is removed automatically after 24 hours. Customers who see an order in their account that\nthey do not recognise should contact the Customer Su"
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.6313,
+          "expected_chunk_count": 2,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 2,
+              "relevance_grade": 1,
+              "retrieval_score": 0.6792,
+              "rerank_score": 6.0723,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch (Page 1)]",
+              "snippet": "Customers can cancel an order directly from their account page while its status is Received or\nPicking. The system cancels the order automatically and releases any reserved stock. No agent\naction is needed, and the refund is issued within t"
+            },
+            {
+              "rank": 2,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5236,
+              "rerank_score": 2.2312,
+              "breadcrumb": "[Document: Order Cancellation Policy > 5. Partial Cancellations (Page 2)]",
+              "snippet": "Partial cancellations allow a customer to remove one or more items from an order before\ndispatch without cancelling the whole order. The order total is recalculated, including any change\nto a bundle discount or free-shipping threshold. The "
+            },
+            {
+              "rank": 3,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 8,
+              "relevance_grade": 0,
+              "retrieval_score": 0.552,
+              "rerank_score": 2.0281,
+              "breadcrumb": "[Document: Order Cancellation Policy > 7. Agent Responsibilities (Pages 2-3)]",
+              "snippet": "Agents may cancel an order on behalf of a customer only after verifying the account holder\nthrough the standard identity check. Agents must not cancel an order that has already been\ndispatched, even if the customer insists, and must instead"
+            },
+            {
+              "rank": 4,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 1,
+              "relevance_grade": 2,
+              "retrieval_score": 0.4558,
+              "rerank_score": 1.5138,
+              "breadcrumb": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Meaning = Payment confirmed, order queued for picking | Cancellation possible? = Yes, fully\nRow 2: Status = Picking | Meaning = Items are being collected in the warehouse | Cancellation possible? = Yes, fully, if the request is made before the packing scan\nRow 3: Status = Packed | Meaning = Parcel has been sealed and labelled | Cancellation possible? = Only with Operations Team approval\nRow 4: Status = Dispatched | Meaning = Parcel has been handed to the carrier | Cancellation possible? = No. Use the Shipping and Delivery Policy for returns\nRow 5: Status = Delivered | Meaning = Carrier has confirmed delivery | Cancellation possible? = No. Refer to the Customer Refund Policy",
+              "snippet": "[Document: Order Cancellation Policy > 2. Order Status Definitions > Page 1 | Type: table | Table: 2. Order Status Definitions (Part 1/1)]\nTableID: tbl-001 | Columns: Status | Meaning | Cancellation possible?\nRow 1: Status = Received | Mean"
+            },
+            {
+              "rank": 5,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5846,
+              "rerank_score": 0.2745,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch > 3.1 Cancellation requested by a customer after payment failed (Page 1)]",
+              "snippet": "Where payment was declined and the order was never confirmed, no refund is required and the\norder is removed automatically after 24 hours. Customers who see an order in their account that\nthey do not recognise should contact the Customer Su"
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "M10-ORGA-002",
+        "corpus": "M10",
+        "outcome": "unchanged",
+        "note": "Exact 1.0000 nDCG@5 / Recall@5 parity across Dense & Combined RRF (hybrid neutral)",
+        "query": "What happens if I want to remove just one item from an unshipped bundle or order, and what if my remaining total drops below free shipping?",
+        "orig_dense_ce_k20_base": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 8,
+              "relevance_grade": 2,
+              "retrieval_score": 0.6367,
+              "rerank_score": 3.6294,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 2 > 5. Partial Cancellations]",
+              "snippet": "5. Partial Cancellations\nPartial cancellations allow a customer to remove one or more items from an order before\ndispatch without cancelling the whole order. The order total is recalculated, including any change\nto a bundle discount or free"
+            },
+            {
+              "rank": 2,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5274,
+              "rerank_score": -4.8761,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 2 > 4. Cancellation After Dispatch]",
+              "snippet": "Once a parcel has been handed to the carrier, The Company cannot stop it. The customer must\nchoose one of the following options, depending on the situation:\n1 Refuse the delivery at the door or at the collection point. The parcel is returne"
+            },
+            {
+              "rank": 3,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 4,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4323,
+              "rerank_score": -5.9519,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 3. Cancellation Before Dispatch]",
+              "snippet": "3. Cancellation Before Dispatch\nCustomers can cancel an order directly from their account page while its status is Received or\nPicking. The system cancels the order automatically and releases any reserved stock. No agent\naction is needed, a"
+            },
+            {
+              "rank": 4,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 10,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2853,
+              "rerank_score": -7.2771,
+              "breadcrumb": "[Document: Order Cancellation Policy > 6. Cancellation Confirmation > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Cancellation type | Refund amount | Refund timing\nRow 1: Cancellation type = Full, before dispatch | Refund amount = Full order total including shipping | Refund timing = Within 2 business days\nRow 2: Cancellation type = Partial, before dispatch | Refund amount = Price of removed items, after recalculation | Refund timing = Within 2 business days\nRow 3: Cancellation type = Packed, approved by Operations Team | Refund amount = Full order total including shipping | Refund timing = Within 3 business days",
+              "snippet": "[Document: Order Cancellation Policy > 6. Cancellation Confirmation > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Cancellation type | Refund amount | Refund timing\nRow 1: Cancellation type = Full, "
+            },
+            {
+              "rank": 5,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 5,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3464,
+              "rerank_score": -7.5375,
+              "breadcrumb": "[Document: Order Cancellation Policy > Page 1 > 3.1 Cancellation requested by a customer after payment failed]",
+              "snippet": "3.1 Cancellation requested by a customer after payment failed\nWhere payment was declined and the order was never confirmed, no refund is required and the\norder is removed automatically after 24 hours. Customers who see an order in their acc"
+            }
+          ]
+        },
+        "opt_chunks_dense_ce_k15": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 5,
+              "relevance_grade": 2,
+              "retrieval_score": 0.6404,
+              "rerank_score": 4.2199,
+              "breadcrumb": "[Document: Order Cancellation Policy > 5. Partial Cancellations (Page 2)]",
+              "snippet": "Partial cancellations allow a customer to remove one or more items from an order before\ndispatch without cancelling the whole order. The order total is recalculated, including any change\nto a bundle discount or free-shipping threshold. The "
+            },
+            {
+              "rank": 2,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 4,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5274,
+              "rerank_score": -4.9431,
+              "breadcrumb": "[Document: Order Cancellation Policy > 4. Cancellation After Dispatch (Pages 1-2)]",
+              "snippet": "Once a parcel has been handed to the carrier, The Company cannot stop it. The customer must\nchoose one of the following options, depending on the situation:\n1 Refuse the delivery at the door or at the collection point. The parcel is returne"
+            },
+            {
+              "rank": 3,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4348,
+              "rerank_score": -5.614,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch (Page 1)]",
+              "snippet": "Customers can cancel an order directly from their account page while its status is Received or\nPicking. The system cancels the order automatically and releases any reserved stock. No agent\naction is needed, and the refund is issued within t"
+            },
+            {
+              "rank": 4,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2853,
+              "rerank_score": -7.2771,
+              "breadcrumb": "[Document: Order Cancellation Policy > 6. Cancellation Confirmation > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Cancellation type | Refund amount | Refund timing\nRow 1: Cancellation type = Full, before dispatch | Refund amount = Full order total including shipping | Refund timing = Within 2 business days\nRow 2: Cancellation type = Partial, before dispatch | Refund amount = Price of removed items, after recalculation | Refund timing = Within 2 business days\nRow 3: Cancellation type = Packed, approved by Operations Team | Refund amount = Full order total including shipping | Refund timing = Within 3 business days",
+              "snippet": "[Document: Order Cancellation Policy > 6. Cancellation Confirmation > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Cancellation type | Refund amount | Refund timing\nRow 1: Cancellation type = Full, "
+            },
+            {
+              "rank": 5,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3611,
+              "rerank_score": -7.6964,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch > 3.1 Cancellation requested by a customer after payment failed (Page 1)]",
+              "snippet": "Where payment was declined and the order was never confirmed, no refund is required and the\norder is removed automatically after 24 hours. Customers who see an order in their account that\nthey do not recognise should contact the Customer Su"
+            }
+          ]
+        },
+        "combined_rrf_k15_opt": {
+          "hr1": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "expected_chunk_count": 1,
+          "top5": [
+            {
+              "rank": 1,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 5,
+              "relevance_grade": 2,
+              "retrieval_score": 0.6404,
+              "rerank_score": 4.2199,
+              "breadcrumb": "[Document: Order Cancellation Policy > 5. Partial Cancellations (Page 2)]",
+              "snippet": "Partial cancellations allow a customer to remove one or more items from an order before\ndispatch without cancelling the whole order. The order total is recalculated, including any change\nto a bundle discount or free-shipping threshold. The "
+            },
+            {
+              "rank": 2,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 4,
+              "relevance_grade": 0,
+              "retrieval_score": 0.5274,
+              "rerank_score": -4.9431,
+              "breadcrumb": "[Document: Order Cancellation Policy > 4. Cancellation After Dispatch (Pages 1-2)]",
+              "snippet": "Once a parcel has been handed to the carrier, The Company cannot stop it. The customer must\nchoose one of the following options, depending on the situation:\n1 Refuse the delivery at the door or at the collection point. The parcel is returne"
+            },
+            {
+              "rank": 3,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 2,
+              "relevance_grade": 0,
+              "retrieval_score": 0.4348,
+              "rerank_score": -5.614,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch (Page 1)]",
+              "snippet": "Customers can cancel an order directly from their account page while its status is Received or\nPicking. The system cancels the order automatically and releases any reserved stock. No agent\naction is needed, and the refund is issued within t"
+            },
+            {
+              "rank": 4,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 7,
+              "relevance_grade": 0,
+              "retrieval_score": 0.2853,
+              "rerank_score": -7.2771,
+              "breadcrumb": "[Document: Order Cancellation Policy > 6. Cancellation Confirmation > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Cancellation type | Refund amount | Refund timing\nRow 1: Cancellation type = Full, before dispatch | Refund amount = Full order total including shipping | Refund timing = Within 2 business days\nRow 2: Cancellation type = Partial, before dispatch | Refund amount = Price of removed items, after recalculation | Refund timing = Within 2 business days\nRow 3: Cancellation type = Packed, approved by Operations Team | Refund amount = Full order total including shipping | Refund timing = Within 3 business days",
+              "snippet": "[Document: Order Cancellation Policy > 6. Cancellation Confirmation > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Cancellation type | Refund amount | Refund timing\nRow 1: Cancellation type = Full, "
+            },
+            {
+              "rank": 5,
+              "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              "chunk_index": 3,
+              "relevance_grade": 0,
+              "retrieval_score": 0.3611,
+              "rerank_score": -7.6964,
+              "breadcrumb": "[Document: Order Cancellation Policy > 3. Cancellation Before Dispatch > 3.1 Cancellation requested by a customer after payment failed (Page 1)]",
+              "snippet": "Where payment was declined and the order was never confirmed, no refund is required and the\norder is removed automatically after 24 hours. Customers who see an order in their account that\nthey do not recognise should contact the Customer Su"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

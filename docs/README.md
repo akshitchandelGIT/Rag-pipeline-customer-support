@@ -2,7 +2,7 @@
 
 This is the main documentation hub for the **RAG Knowledge Base** subsystem of the **Multi-Tenant B2B Customer Support AI** project.
 
-It provides a current architectural overview, technology inventory, multi-tenant security model, repository map, developer setup and reproduction instructions, Milestone M7/M8 evaluation summaries, and a complete index of plans, specifications, designs, experiments, and test suites for Milestones **M1 through M9**.
+It provides a current architectural overview, technology inventory, multi-tenant security model, repository map, developer setup and reproduction instructions, Milestone M7–M10 and Experiments 1–7 evaluation summaries, and a complete index of plans, specifications, designs, experiments, and test suites for Milestones **M1 through M10** and **Experiments 1 through 7**.
 
 ---
 
@@ -16,10 +16,11 @@ This repository develops an independently testable, security-first **Retrieval-A
 - **Tenant-Isolated Embedding Generation (M4–M5):** Model-independent embedding abstractions and in-process CPU inference using `sentence-transformers/all-MiniLM-L6-v2` (384-d) with strict query token limits.
 - **PostgreSQL + pgvector Storage & Retrieval (M6):** Transactional document-level chunk replacement, Row-Level Security (RLS) hooks, and SQL-prefiltered exact cosine similarity search (`PgVectorStore.query_similar`).
 - **Retrieval Quality & Security Evaluation (M7):** Blind-authored benchmark dataset, dual-granularity IR metrics (`Hit Rate@K`, `Recall@K`, `Precision@K`, `MRR@K`, graded `nDCG@K`), fail-closed DB isolation verification, Mode A/B security evaluation, CLI, and HTML/JSON/CSV reporting.
-- **Independent Cross-Encoder Reranking Service (M8):** Standalone FastAPI + `cross-encoder/ms-marco-MiniLM-L-6-v2` microservice (`services/reranking-service/`), fail-closed `HttpRerankerClient` + `RerankingRetriever` (`src/rag/reranking/`), two-stage evaluation CLI support, and interactive HTML reranking inspection UI (`eval/reports/m8_reranked/reranking_inspection.html`).
-- **Independent PDF Document Ingestion Pipeline & API (M9):** Standalone FastAPI ingestion endpoints (`src/rag/api/`), UUID-keyed local staging, spatial `pypdf`/`pdfplumber` prose & multi-page table normalization, background `IngestionWorker`, and Option A single-transaction atomic commit across `ingestion_jobs` and `PgVectorStore` (`src/rag/ingestion/`, isolated `127.0.0.1:5435/rag_ingestion_db`).
+- **Internal Two-Stage Cross-Encoder Reranking (M8, Consolidated in M10 Stage 6C per `D-005`, optimized in Exp 4):** In-process `CrossEncoderRerankerClient` (`cross-encoder/ms-marco-MiniLM-L-6-v2` on CPU) and `RerankingRetriever` (`src/rag/reranking/`), two-stage evaluation CLI support, single-pass pre-tokenization, order-preserving `length_bucket_batching`, and interactive HTML reranking inspection UI (`eval/reports/m8_reranked/reranking_inspection.html` & `eval/reports/m10_reranked/reranking_inspection.html`). *(The historical M8 standalone `services/reranking-service/` microservice and `HttpRerankerClient` were retired in M10 Stage 6C per [Decision D-005](./DECISIONS.md).)*
+- **Independent PDF Document Ingestion Pipeline & API (M9, extended in Exp 5–6):** Standalone FastAPI ingestion endpoints (`src/rag/api/`), UUID-keyed local staging, spatial `pypdf`/`pdfplumber` prose & multi-page table normalization, background `IngestionWorker`, Option A single-transaction atomic commit across `ingestion_jobs` and `PgVectorStore` (`src/rag/ingestion/`, isolated `127.0.0.1:5435/rag_ingestion_db`), plus opt-in `structure_aware_v2` and Level-2 WordPiece prose overlap (`Exp 5–6`).
+- **Live M10 PDF Validation & Retrieval/Chunking Optimization (M10 & Exp 1–7):** Live M9 PDF retrieval/reranking evaluation (`scripts/run_m10_evaluation.py`, `eval/datasets/m9_pdf_eval_v1.json`, `src/rag/evaluation/dashboard.py`) and 7 isolated port-`5436` experiments (`scripts/run_exp1_fts_evaluation.py` .. `scripts/run_exp7_combined_validation.py`) covering opt-in PostgreSQL FTS (`query_lexical`), deterministic RRF (`query_hybrid`), `candidate_k` tuning, reranker latency optimization, structure-aware chunking, PDF overlap optimization, combined end-to-end validation, and the consolidated HTML visual report ([RAG_Retrieval_Optimization_Report.html](./reports/RAG_Retrieval_Optimization_Report.html)).
 
-**Current State:** Milestones **M1 through M8 are complete and approved**, and **M9 Stages 1–5 are complete and ready for PR review** (**376** total root tests including **62** M9 tests + **16** isolated reranking service tests, plus isolated live M7 baseline artifacts in [eval/reports/m7_baseline/](../eval/reports/m7_baseline/), M8 comparative reports on the 10-document Markdown corpus, and a verified 5-document / 71-chunk M9 PDF dataset on port `5435`). Cross-track integration with the separate Backend/Auth, MCP, and LangGraph repositories and M10+ evaluation/retrieval enhancements remain future work.
+**Current State:** Milestones **M1 through M10** and **Experiments 1 through 7** are complete and verified (`tests/test_m*.py` and `tests/test_exp*.py`), with tracked M7 baseline artifacts in [eval/reports/m7_baseline/](../eval/reports/m7_baseline/), curated Exp 1–7 summary JSON/CSV & representative sample artifacts under `eval/reports/exp*/`, and the consolidated optimization report in [docs/reports/RAG_Retrieval_Optimization_Report.html](./reports/RAG_Retrieval_Optimization_Report.html). Production defaults remain backward-compatible (`dense query_similar()`, `candidate_k=20`, `batch_size=32`, `coalesce_small_h3=False`, `structure_aware_v2=False`, `prose_overlap_tokens=0`) pending explicit promotion approval; cross-track integration with the separate Backend/Auth, MCP, and LangGraph repositories remains external work.
 
 ---
 
@@ -34,43 +35,43 @@ This repository develops an independently testable, security-first **Retrieval-A
 | **Embedding Model**           | `sentence-transformers/all-MiniLM-L6-v2` (384-d, `max_seq_length=256`)                             | Implemented         | Unit-normalized dense vectors; locked in [CONTRACTS.md](./CONTRACTS.md) §5                                                       |
 | **Similarity Search**         | Exact cosine distance scan (`<=>`, no ANN index)                                                   | Implemented         | Pre-filtered in SQL by `org_id` and `access_level`                                                                               |
 | **Testing & CLI**             | `pytest` (`9.2.0`), `unittest`, Python stdlib `argparse` / `csv` / `html`                          | Implemented         | Two-tier offline unit + live DB/model integration suites                                                                         |
-| **Cross-Encoder Reranker**    | FastAPI, Uvicorn, Pydantic v2, `sentence-transformers` (`ms-marco-MiniLM-L-6-v2`), `httpx` client  | Implemented (M8)    | Isolated microservice ([services/reranking-service/](../services/reranking-service/)); Docker/Compose packaged                   |
-| **PDF Ingestion API & Worker**| `fastapi>=0.115.0`, `uvicorn[standard]`, `pydantic>=2.9.0`, `pypdf`, `pdfplumber`                  | Implemented (M9)    | `src/rag/api/` & `src/rag/ingestion/`; isolated `rag_ingestion_pgvector_db` on `127.0.0.1:5435`                                 |
+| **Cross-Encoder Reranker**    | `sentence-transformers` (`cross-encoder/ms-marco-MiniLM-L-6-v2`), CPU `torch`, `CrossEncoderRerankerClient` | Implemented (M8, Consolidated M10 `D-005`, Opt. Exp 4) | In-process CPU reranker ([src/rag/reranking/](../src/rag/reranking/)); separate HTTP microservice retired per `D-005`                   |
+| **PDF Ingestion API & Worker**| `fastapi>=0.115.0`, `uvicorn[standard]`, `pydantic>=2.9.0`, `pypdf`, `pdfplumber`                  | Implemented (M9, Ext. Exp 5–6)    | `src/rag/api/` & `src/rag/ingestion/`; isolated `rag_ingestion_pgvector_db` on `127.0.0.1:5435`                                 |
 | **Backend Auth / Gateway**    | `GET /auth/me`, lean HS256 JWTs, RBAC                                                              | External Track      | Owned by Backend/Database repo ([CONTRACTS.md](./CONTRACTS.md)); ingestion API trusts gateway-verified context headers         |
 | **MCP & LangGraph**           | Tool server & agent orchestrator                                                                   | External Track      | Separate team repos integrating via `retrieve_kb` contract                                                                       |
-| **Hybrid Retrieval & HNSW**   | Sparse/BM25 fusion, query/metadata enrichment, HNSW (`M6-FU-02`)                                   | Proposed / Deferred | Planned M10+ candidates; not yet implemented                                                                                     |
+| **Hybrid Retrieval & HNSW**   | PostgreSQL FTS (`idx_kb_fts_en`) + deterministic RRF (`query_hybrid`); HNSW (`M6-FU-02`)           | Opt-in (Exp 1–2) / Deferred (HNSW) | Opt-in FTS + RRF verified on port `5436`; production default promotion & HNSW deferred                                           |
 
 ---
 
 ## 3. Current Architecture & Pipeline Overview
 
-The implemented RAG pipeline executes sequentially through five focused packages under [src/rag/](../src/rag/) plus the optional independent reranking microservice under [services/reranking-service/](../services/reranking-service/):
+The implemented RAG pipeline executes sequentially through six focused packages under [src/rag/](../src/rag/):
 
 ```text
-data/raw/*.md (10 docs across Org A & Org B)
+data/raw/*.md (10 M7 docs) & M9 PDFs (src/rag/api/ + src/rag/ingestion/)
   │
   ▼  1. Reconnaissance (M1: docs/experiments/m1_recon_scanner.py)
   │     Corpus inventory, YAML metadata check, quality/PII audit
-  ▼  2. Chunking (M3: src/rag/chunking/ -> chunk_document)
-  │     Frontmatter + UUID v4 validation, FSM section parsing, breadcrumbs -> 113 chunks
+  ▼  2. Chunking (M3 & Exp 5–6: src/rag/chunking/ -> chunk_document, src/rag/ingestion/)
+  │     Frontmatter + UUID v4 validation, FSM section parsing, breadcrumbs; opt-in H3 coalescing / PDF v2 + WP overlap
   ▼  3. Embeddings (M4-M5: src/rag/embeddings/ -> EmbeddingPipeline)
   │     Per-tenant batching, WordPiece <=256 token guard, all-MiniLM-L6-v2 (384-d)
-  ▼  4. Vector Storage (M6: src/rag/storage/ -> PgVectorStore)
-  │     Atomic replace_document_chunks(), B-Tree indexes, pgvector VECTOR(384), RLS
-  ▼  5. Authorized Retrieval (M6: PgVectorStore.query_similar)
-  │     Pre-filtered exact cosine scan (<=>) -> Stage-1 candidates (candidate_k=20)
-  ▼  6. Optional Cross-Encoder Reranking (M8: src/rag/reranking/ -> RerankingRetriever)
-  │     HTTP POST /v1/rerank (Bearer / X-Internal-Service-Token) -> ms-marco-MiniLM-L-6-v2 -> local score/order rebuild -> KBArticleResult[]
-  ▼  7. Evaluation & Reporting (M7–M8: src/rag/evaluation/ -> cli, runner, reporter, inspection)
-        Quality metrics (K=1,3,5,7,10,20), latency telemetry, Mode A/B security, HTML/JSON/CSV + Inspection UI
+  ▼  4. Vector Storage & FTS (M6 & Exp 1: src/rag/storage/ -> PgVectorStore)
+  │     Atomic replace_document_chunks(), B-Tree/pgvector VECTOR(384), opt-in GIN FTS index (idx_kb_fts_en), RLS
+  ▼  5. Authorized Retrieval (M6 & Exp 1–2: PgVectorStore.query_similar / query_lexical / query_hybrid)
+  │     Pre-filtered exact cosine scan (<=>) and opt-in FTS + deterministic RRF -> Stage-1 candidates
+  ▼  6. Internal Cross-Encoder Reranking (M8, M10 D-005 & Exp 4: src/rag/reranking/ -> CrossEncoderRerankerClient)
+  │     In-process ms-marco-MiniLM-L-6-v2 (single-pass pre-tokenization, length-bucketed batching) -> KBArticleResult[]
+  ▼  7. Evaluation & Reporting (M7–M10 & Exp 3, 7: src/rag/evaluation/ -> cli, runner, reporter, inspection, dashboard)
+        Quality metrics (K=1,3,5,7,10,20), latency telemetry, Mode A/B security, HTML/JSON/CSV, Inspection & Dashboard
 ```
 
 - **Reconnaissance (M1):** Inspects corpus structure and metadata integrity prior to pipeline design ([DATASET_RECON.md](./DATASET_RECON.md)).
-- **Chunking (M2–M3):** Deterministically splits Markdown by heading boundaries while preserving tables and attaching `[Document: Title > Section]` breadcrumbs; assigns random RFC 4122 UUID v4 `chunk_id`s per [Decision D-004](./DECISIONS.md) ([SPEC-02-chunking.md](./specs/SPEC-02-chunking.md)).
+- **Chunking (M2–M3, Exp 5–6):** Deterministically splits Markdown by heading boundaries while preserving tables and attaching `[Document: Title > Section]` breadcrumbs; assigns random RFC 4122 UUID v4 `chunk_id`s per [Decision D-004](./DECISIONS.md) ([SPEC-02-chunking.md](./specs/SPEC-02-chunking.md)), with opt-in `coalesce_small_h3` (M3) and PDF `structure_aware_v2` + Level-2 WordPiece overlap (`Exp 5–6`).
 - **Embeddings (M4–M5):** Encodes chunks with strict single-tenant batch segregation (`EmbeddingPipeline`) and validates query length against the 256-token WordPiece limit ([05-real-embedding-inference.md](./design/05-real-embedding-inference.md)).
-- **Storage & Retrieval (M6):** Persists vectors in `knowledge_base_articles` using transactional document replacement and serves exact cosine similarity queries filtered in SQL by `org_id` and authorized `access_level`s ([06-database-pgvector-storage.md](./design/06-database-pgvector-storage.md)).
-- **Reranking (M8):** Calls the isolated `services/reranking-service/` FastAPI service (`HttpRerankerClient` + `RerankingRetriever`), preserves Stage-1 `score` and authoritative local metadata while attaching raw cross-encoder logits (`rerank_score`), and fails closed on transport/auth/index errors ([SPEC-08](./specs/SPEC-08-reranking-service.md), [08-reranking-service.md](./design/08-reranking-service.md)).
-- **Evaluation (M7–M8):** Measures retrieval quality, descriptive latency, and zero-leakage security via `RetrievalEvaluator`, generating machine-readable, HTML, and M8 inspection reports ([SPEC-07-retrieval-evaluation.md](./specs/SPEC-07-retrieval-evaluation.md), [08-reranking-evaluation.md](./experiments/08-reranking-evaluation.md)).
+- **Storage & Retrieval (M6, Exp 1–2):** Persists vectors in `knowledge_base_articles` using transactional document replacement and serves exact cosine similarity (`query_similar`), opt-in PostgreSQL FTS (`query_lexical`), and opt-in hybrid RRF (`query_hybrid`) filtered in SQL by `org_id` and authorized `access_level`s ([06-database-pgvector-storage.md](./design/06-database-pgvector-storage.md)).
+- **Reranking (M8, Consolidated M10 `D-005`, Exp 4):** Runs `CrossEncoderRerankerClient` in-process via `RerankingRetriever`, preserves Stage-1 `score` and authoritative local metadata while attaching raw cross-encoder logits (`rerank_score`), and fails closed on validation/index errors ([SPEC-08](./specs/SPEC-08-reranking-service.md), [08-reranking-service.md](./design/08-reranking-service.md)).
+- **Evaluation (M7–M10, Exp 1–7):** Measures retrieval quality, descriptive latency, and zero-leakage security via `RetrievalEvaluator`, generating machine-readable, HTML, M8/M10 inspection reports, and the M10 executive dashboard ([SPEC-07-retrieval-evaluation.md](./specs/SPEC-07-retrieval-evaluation.md), [08-reranking-evaluation.md](./experiments/08-reranking-evaluation.md), [10-executive-dashboard.md](./experiments/10-executive-dashboard.md)).
 
 > **Integration Scope Note:** This repository delivers the standalone RAG core library, isolated evaluation DB setup, CLI tools, and test suite. Live HTTP/JWT authentication, multi-agent orchestration (LangGraph), and MCP server endpoints are not implemented in this repository.
 
@@ -92,7 +93,7 @@ Security controls in `src/rag/` enforce [Decision D-003](./DECISIONS.md) and [CO
 - **Single-Tenant Embedding Batches:** `EmbeddingPipeline.embed_chunks()` groups chunks by `org_id` before model calls so tenant texts never mix inside inference batches.
 - **Untrusted Data-vs-Control Separation:** Parameterized queries ensure chunk contents or query strings containing SQL/session override directives remain inert text and cannot alter `org_id`, session variables, or `authorized_tiers`.
 - **Isolated Evaluation DB Guard:** `verify_isolated_eval_db()` blocks M7 ingestion or stateful probes unless targeting local loopback (`localhost`/`127.0.0.1`/`::1`), port `5434`, and `rag_storage_db` without shared backend tables.
-- **Reranking Candidate-Set Integrity (M8):** The reranking service receives `query` + indexed candidate strings only (never DB credentials, tenant claims, or `KBArticleResult` metadata) over loopback HTTP authenticated with `Authorization: Bearer <token>` (or `X-Internal-Service-Token`), and `RerankingRetriever` reconstructs final results exclusively from local Stage-1 `KBArticleResult` objects after validating bijection and `candidate_k` set membership.
+- **Reranking Candidate-Set Integrity (M8, Consolidated M10 `D-005`):** In-process `CrossEncoderRerankerClient` receives `query` + candidate text only (no DB credentials or tenant claims), and `RerankingRetriever` reconstructs final results exclusively from local Stage-1 `KBArticleResult` objects after validating candidate-set bijection and `candidate_k` membership.
 
 ### Application-Level Responsibilities (External Backend / Orchestrator Tracks)
 - Validating caller JWTs (`HS256`, `GET /auth/me`), resolving verified `(org_id, role, authorized_kb_tiers)` from auth middleware rather than user input, and defending against general LLM prompt injection during downstream answer generation remain the responsibility of the Backend, MCP, and LangGraph services.
@@ -111,33 +112,38 @@ Security controls in `src/rag/` enforce [Decision D-003](./DECISIONS.md) and [CO
 │   ├── docker-compose.rag-db.yml        # Isolated PostgreSQL 16 + pgvector evaluation DB (127.0.0.1:5434)
 │   ├── init-rag-db.sql                  # Schema DDL (a60f22bfa6a3 parity), RLS (b71e33cfa5d2), app_user role
 │   ├── docker-compose.ingestion-db.yml  # Isolated PostgreSQL 16 + pgvector ingestion DB (127.0.0.1:5435)
-│   └── init-ingestion-db.sql            # Ingestion schema (KB + ingestion_jobs, constraints, indexes, RLS)
+│   ├── init-ingestion-db.sql            # Ingestion schema (KB + ingestion_jobs, constraints, indexes, RLS)
+│   ├── docker-compose.exp1-fts-db.yml   # Isolated PostgreSQL 16 + pgvector Exp 1–7 test DB (127.0.0.1:5436)
+│   └── init-fts-test-db.sql             # Exp 1–7 schema + GIN FTS index (idx_kb_fts_en) + RLS
 ├── src/rag/
 │   ├── api/                        # M9: FastAPI upload/status/delete/health service, auth, config, errors
-│   ├── chunking/                   # M3: FSM Markdown parser, breadcrumbs, UUID v4 chunking
+│   ├── chunking/                   # M3 & Exp 5: FSM Markdown parser, breadcrumbs, UUID v4 chunking, opt-in H3 coalescing
 │   ├── embeddings/                 # M4–M5: Client abstraction, mock & CPU MiniLM-L6-v2 clients, pipeline
-│   ├── ingestion/                  # M9: Local staging, pypdf/pdfplumber extraction, table chunker, jobs, worker
-│   ├── storage/                    # M6: StorageConfig, pooling/RLS hooks, PgVectorStore, KBArticleResult
-│   ├── reranking/                  # M8: RerankerConfig, HttpRerankerClient, RerankingRetriever, exceptions
-│   └── evaluation/                 # M7–M8: Dataset validator, IR metrics, DB guard, runner, reporter, inspection, CLI
-├── services/
-│   └── reranking-service/          # M8: Isolated FastAPI cross-encoder microservice + Docker + Tier 1 tests
+│   ├── ingestion/                  # M9 & Exp 5–6: Staging, pypdf/pdfplumber extraction, table chunker, jobs, worker, PDF v2/overlap
+│   ├── storage/                    # M6 & Exp 1–2: StorageConfig, pooling/RLS hooks, PgVectorStore, FTS & RRF hybrid
+│   ├── reranking/                  # M8, M10 D-005 & Exp 4: RerankerConfig, CrossEncoderRerankerClient, RerankingRetriever
+│   └── evaluation/                 # M7–M10 & Exp 3: Dataset validator, IR metrics, DB guards, runner, reporter, inspection, dashboard, CLI
 ├── scripts/
 │   ├── start-ingestion.sh          # M9: Starts port-5435 DB, port-8002 FastAPI API, and background worker
-│   └── stop-ingestion.sh           # M9: Stops M9 API, worker, and port-5435 container cleanly (never touches 5434)
-├── tests/                          # M1–M9 root test suites (376 tests: offline unit + live DB/model suites)
-├── data/                           # Local raw/processed/sample PDF dirs (data/pdf_samples/ gitignored)
+│   ├── stop-ingestion.sh           # M9: Stops M9 API, worker, and port-5435 container cleanly (never touches 5434)
+│   ├── run_m10_evaluation.py       # M10: Live M9 PDF baseline vs. internal CrossEncoderRerankerClient evaluation
+│   └── run_exp*.py                 # Exp 1–7 isolated port-5436 evaluation & validation runners (8 scripts)
+├── tests/                          # M1–M10 & Exp 1–7 root test suites (offline unit + live DB/model suites)
+├── data/                           # Local raw/processed/sample PDF dirs (gitignored)
 ├── eval/
-│   ├── datasets/kb_eval_v1.json    # Tracked M7/M8 evaluation dataset (28 quality + 15 security cases)
+│   ├── datasets/
+│   │   ├── kb_eval_v1.json         # Tracked M7/M8 evaluation dataset (28 quality + 15 security cases)
+│   │   └── m9_pdf_eval_v1.json     # Tracked M10 PDF evaluation dataset (22 quality + 14 security cases)
 │   └── reports/
-│       └── m7_baseline/            # Tracked verified M7 baseline artifacts (JSON, CSV, HTML; ad-hoc reports/* gitignored)
+│       ├── m7_baseline/            # Tracked verified M7 baseline artifacts (JSON, CSV, HTML)
+│       └── exp*/                   # Curated Exp 1–7 summary JSON/CSV & representative chunk/query samples (bulk run dirs gitignored)
 ├── prompts/                        # Workflow prompt templates
 └── docs/
     ├── README.md                   # This documentation hub
     ├── PROJECT_CONTEXT.md          # Track boundaries and team roles
-    ├── ARCHITECTURE.md             # Implemented M1–M9 & proposed M10+ architecture
+    ├── ARCHITECTURE.md             # Implemented M1–M10, opt-in Exp 1–7 & proposed/deferred stages
     ├── CONTRACTS.md                # Shared Team Contract (v3.0 Locked)
-    ├── DECISIONS.md                # Accepted architectural decisions (D-001 through D-004)
+    ├── DECISIONS.md                # Accepted architectural decisions (D-001 through D-005)
     ├── STATUS.md                   # Current milestone tracker and follow-up register
     ├── CHANGELOG.md                # Chronological engineering changelog
     ├── DATASET_RECON.md            # M1 reconnaissance methodology and findings
@@ -145,8 +151,10 @@ Security controls in `src/rag/` enforce [Decision D-003](./DECISIONS.md) and [CO
     ├── contracts/                  # Contract amendment RFCs
     ├── plans/                      # Approved milestone and implementation plans (M1–M9)
     ├── specs/                      # Technical specifications (SPEC-01, 02, 05, 06, 07, 08, 09)
-    ├── design/                     # Subsystem architecture and operations docs (M5, M6, M8, M9)
-    └── experiments/                # Empirical experiment reports & M1 scanner
+    ├── design/                     # Subsystem architecture and operations docs (M5, M6, historical M8, M9)
+    ├── experiments/                # Empirical experiment reports (M1, M7, M8, M10, Exp 1–7) & M1 scanner
+    └── reports/
+        └── RAG_Retrieval_Optimization_Report.html  # Consolidated Exp 1–7 interactive visual report
 ```
 
 ---
@@ -183,12 +191,9 @@ docker compose -f docker/docker-compose.rag-db.yml ps
 
 ### 6.3 Running Tests & Dataset Validation
 ```bash
-# Run the complete root repository regression suite (376 tests; offline tests always run,
-# live DB and real-model tests skip cleanly if ports 5434/5435 or cached weights are absent)
+# Run the complete root repository regression suite (offline tests always run,
+# live DB and real-model tests skip cleanly if ports 5434/5435/5436 or cached weights are absent)
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/ -q
-
-# Run the isolated reranking microservice unit tests (uses its own .venv)
-HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 services/reranking-service/.venv/bin/python3 -m pytest services/reranking-service/tests/ -q
 
 # Offline schema & corpus-manifest validation for kb_eval_v1.json (no DB/model calls)
 .venv/bin/python3 -m src.rag.evaluation.cli --validate-only
@@ -215,8 +220,9 @@ All M7 CLI writes (`--ingest`) and stateful Mode B tests enforce `verify_isolate
 .venv/bin/python3 -m pytest tests/test_m7_evaluation.py -k mode_b -v
 ```
 
-### 6.5 Running the M8 Reranking Service & Evaluation
-See [08-reranking-service.md](./design/08-reranking-service.md) and [services/reranking-service/README.md](../services/reranking-service/README.md) for Docker Compose packaging, health checks, and offline reranked evaluation commands.
+### 6.5 Running Internal Reranking, M10 Evaluation & Experiments 1–7
+- **M8/M10 Internal Reranking & Dashboard:** Cross-encoder reranking executes in-process via `CrossEncoderRerankerClient` (`D-005`; see [08-reranking-service.md](./design/08-reranking-service.md) for the historical M8 design record and [10-executive-dashboard.md](./experiments/10-executive-dashboard.md) to regenerate `eval/reports/m10_executive_dashboard.html` via `.venv/bin/python3 -m src.rag.evaluation.dashboard`).
+- **Experiments 1–7 (Isolated Port `5436`):** Start `docker compose -f docker/docker-compose.exp1-fts-db.yml up -d` and execute the targeted runners in `scripts/run_exp1_fts_evaluation.py` through `scripts/run_exp7_combined_validation.py` (ports `5434` and `5435` remain untouched).
 
 ---
 
@@ -240,20 +246,19 @@ Milestone M7 established a reproducible baseline using [kb_eval_v1.json](../eval
 
 ---
 
-## 8. Milestone Documentation Index (M1–M8)
+## 8. Milestone Documentation Index (M1–M10 & Experiments 1–7)
 
-- **Milestone M8 (Independent Cross-Encoder Reranking Service & Evaluation):**
-  - Specification: [SPEC-08-reranking-service.md](./specs/SPEC-08-reranking-service.md)
-  - Subsystem Design & Operations: [08-reranking-service.md](./design/08-reranking-service.md)
+- **Milestone M8 (Cross-Encoder Reranking & Evaluation — Consolidated in M10 `D-005`):**
+  - Specification: [SPEC-08-reranking-service.md](./specs/SPEC-08-reranking-service.md) *(historical M8 spec; service consolidated in-process per `D-005`)*
+  - Historical Design Note: [08-reranking-service.md](./design/08-reranking-service.md) *(retired `services/reranking-service/` documented for historical reference)*
   - Experiment & Failure Analysis: [08-reranking-evaluation.md](./experiments/08-reranking-evaluation.md)
-  - Service Manual: [services/reranking-service/README.md](../services/reranking-service/README.md)
 
 ### Core Project & Architectural Documentation
 - [../README.md](../README.md) — Root repository summary.
 - [CONTRACTS.md](./CONTRACTS.md) — Authoritative Shared Team Contract (v3.0 Locked, Section 5: `embedding VECTOR(384)` with `all-MiniLM-L6-v2`).
 - [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) — Project goal, scope, shared contract summary, and team track boundaries.
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — Candidate pipeline stages and component overview.
-- [DECISIONS.md](./DECISIONS.md) — Accepted architectural decisions (`D-001` CLI-first, `D-002` dataset-driven, `D-003` pre-retrieval SQL filtering, `D-004` UUID v4 standardization).
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — Implemented M1–M10, opt-in Exp 1–7, and proposed/deferred pipeline stages.
+- [DECISIONS.md](./DECISIONS.md) — Accepted architectural decisions (`D-001` CLI-first, `D-002` dataset-driven, `D-003` pre-retrieval SQL filtering, `D-004` UUID v4 standardization, `D-005` internal reranking consolidation).
 - [STATUS.md](./STATUS.md) — Current milestone status, completed deliverables, and follow-up register.
 - [CHANGELOG.md](./CHANGELOG.md) — Chronological engineering log and test verifications.
 - [DATASET_RECON.md](./DATASET_RECON.md) — Dataset reconnaissance framework, scanner tooling, and empirical findings.
@@ -306,8 +311,19 @@ Milestone M7 established a reproducible baseline using [kb_eval_v1.json](../eval
 - **Implementation & Infra:** [../src/rag/ingestion/](../src/rag/ingestion/), [../src/rag/api/](../src/rag/api/), [../docker/docker-compose.ingestion-db.yml](../docker/docker-compose.ingestion-db.yml), [../docker/init-ingestion-db.sql](../docker/init-ingestion-db.sql)
 - **Test Suite:** [../tests/test_m9_ingestion.py](../tests/test_m9_ingestion.py) (`62` offline unit, security, PDF sample, worker recovery, and live FastAPI E2E tests)
 
+### Milestone M10: Live M9 PDF Validation & Internal Reranker Consolidation
+- **Evaluation Runner & Dataset:** [../scripts/run_m10_evaluation.py](../scripts/run_m10_evaluation.py), [../eval/datasets/m9_pdf_eval_v1.json](../eval/datasets/m9_pdf_eval_v1.json)
+- **Executive Dashboard Guide:** [experiments/10-executive-dashboard.md](./experiments/10-executive-dashboard.md), [../src/rag/evaluation/dashboard.py](../src/rag/evaluation/dashboard.py)
+- **Internal Reranking Implementation (`D-005`):** [../src/rag/reranking/client.py](../src/rag/reranking/client.py) (`CrossEncoderRerankerClient`)
+- **Test Suites:** `tests/test_m10_stage1_ingestion_manifest.py`, `tests/test_m10_stage2_reranking_telemetry.py`, `tests/test_m10_stage3_dataset.py`, `tests/test_m10_stage4_inspection.py`, `tests/test_m10_stage6a_internal_reranker.py`, `tests/test_m10_stage6b_caller_wiring.py`, `tests/test_m10_executive_dashboard.py`
+
+### Retrieval & Chunking Optimization (Experiments 1–7)
+- **Consolidated Visual Report:** [reports/RAG_Retrieval_Optimization_Report.html](./reports/RAG_Retrieval_Optimization_Report.html)
+- **Experiment Reports:** [experiments/11-exp1-postgresql-fts-evaluation.md](./experiments/11-exp1-postgresql-fts-evaluation.md) through [experiments/17-exp7-combined-validation.md](./experiments/17-exp7-combined-validation.md)
+- **Test Suites:** `tests/test_exp1_fts.py` through `tests/test_exp7_combined_validation.py`
+
 ### Documentation Subdirectories
-- [experiments/README.md](./experiments/README.md) — Empirical experiment reports and M1 scanner.
+- [experiments/README.md](./experiments/README.md) — Empirical experiment reports and M1 scanner (includes [11-exp1-postgresql-fts-evaluation.md](./experiments/11-exp1-postgresql-fts-evaluation.md), [12-exp2-rrf-evaluation.md](./experiments/12-exp2-rrf-evaluation.md), [13-exp3-candidate-k-evaluation.md](./experiments/13-exp3-candidate-k-evaluation.md), [14-exp4-reranker-latency-optimization.md](./experiments/14-exp4-reranker-latency-optimization.md), [15-exp5-structure-aware-chunking.md](./experiments/15-exp5-structure-aware-chunking.md), [16-exp6-pdf-overlap-optimization.md](./experiments/16-exp6-pdf-overlap-optimization.md), [17-exp7-combined-validation.md](./experiments/17-exp7-combined-validation.md), and consolidated HTML visual report [RAG_Retrieval_Optimization_Report.html](./reports/RAG_Retrieval_Optimization_Report.html)).
 - [design/README.md](./design/README.md) — Detailed subsystem design and operations documentation.
 - `contracts/` — Cross-team contract amendment proposals and RFCs.
 
@@ -317,18 +333,20 @@ Milestone M7 established a reproducible baseline using [kb_eval_v1.json](../eval
 
 ### Milestone Completion Status
 - **M1–M6 Completed & Approved:** Dataset reconnaissance, chunking, embeddings, and PostgreSQL + pgvector storage/retrieval (`231/231` tests).
-- **M7 Completed & Approved:** Evaluation subsystem, dataset, live baseline, Mode A/B security probes, tracked baseline reports (`eval/reports/m7_baseline/`), reporting/CLI, and closeout docs (**278/278** M1–M7 tests passing: `13` M1 + `23` M3 + `34` M4 + `9` M5 + `152` M6 + `47` M7).
-- **M8 Completed & Approved:** Isolated FastAPI + `cross-encoder/ms-marco-MiniLM-L-6-v2` microservice ([services/reranking-service/](../services/reranking-service/)), fail-closed `HttpRerankerClient` & `RerankingRetriever` ([src/rag/reranking/](../src/rag/reranking/)), M7 vs M8 comparative evaluation & HTML inspection UI ([08-reranking-evaluation.md](./experiments/08-reranking-evaluation.md)), `314` M1–M8 root tests (`36` M8 tests) + `16` isolated service tests passing. Production retrieval defaults remain unchanged (`D-001`–`D-004` preserved).
-- **M9 Complete (Stages 1–5 Complete & Verified, Ready for PR Review):** Independent FastAPI ingestion API ([src/rag/api/](../src/rag/api/)), `pypdf`/`pdfplumber` spatial prose & table normalization, M3/M5 256-token budget enforcement, background `IngestionWorker` with Option A single-transaction atomic commit ([src/rag/ingestion/](../src/rag/ingestion/), isolated port `5435` DB), local startup/shutdown scripts ([scripts/](../scripts/start-ingestion.sh)), and **376** total root tests (`62` M9 tests + `314` M1–M8 tests) + **16** isolated reranking service tests, alongside a 5-document / 71-chunk M9 PDF dataset on port `5435`.
+- **M7 Completed & Approved:** Evaluation subsystem, dataset, live baseline, Mode A/B security probes, tracked baseline reports (`eval/reports/m7_baseline/`), reporting/CLI, and closeout docs (**278/278** M1–M7 tests passing).
+- **M8 Completed & Approved:** Cross-encoder reranking (`ms-marco-MiniLM-L-6-v2`), `RerankingRetriever` ([src/rag/reranking/](../src/rag/reranking/)), M7 vs M8 comparative evaluation & HTML inspection UI ([08-reranking-evaluation.md](./experiments/08-reranking-evaluation.md)); standalone HTTP microservice subsequently consolidated in-process in M10 (`D-005`).
+- **M9 Completed & Approved:** Independent FastAPI ingestion API ([src/rag/api/](../src/rag/api/)), `pypdf`/`pdfplumber` spatial prose & table normalization, M3/M5 256-token budget enforcement, background `IngestionWorker` with Option A single-transaction atomic commit ([src/rag/ingestion/](../src/rag/ingestion/), isolated port `5435` DB), and local startup/shutdown scripts ([scripts/](../scripts/start-ingestion.sh)).
+- **M10 Completed & Approved (`D-005`):** Live M9 PDF retrieval/reranking evaluation (`scripts/run_m10_evaluation.py`, `eval/datasets/m9_pdf_eval_v1.json`), dynamic inspection UI, consolidated executive dashboard (`src/rag/evaluation/dashboard.py`), and internal `CrossEncoderRerankerClient` consolidation retiring `services/reranking-service/` and `HttpRerankerClient`.
+- **Retrieval & Chunking Optimization (`Experiments 1–7` Complete):** Isolated port-`5436` evaluations verifying opt-in PostgreSQL FTS (`query_lexical`), deterministic RRF (`query_hybrid`, `k_rrf=20`, `1:1`), `candidate_k=10/15`, lossless FP32 reranker pre-tokenization + `length_bucket_batching` (`batch_size=8`), M3 `coalesce_small_h3`, M9 PDF `structure_aware_v2` + Level-2 `256/50` WP overlap, and combined end-to-end validation ([17-exp7-combined-validation.md](./experiments/17-exp7-combined-validation.md), [RAG_Retrieval_Optimization_Report.html](./reports/RAG_Retrieval_Optimization_Report.html)).
 
 ### Known Limitations & Tracked Follow-Ups
-- **Exact Cosine Scan (`M6-FU-02`):** Exact vector scan is intentionally used on the 113-chunk evaluation corpus; ANN/HNSW indexing is deferred until corpus growth justifies approximate search.
-- **Shared DB Schema Promotion:** `ingestion_jobs` DDL/RLS in [docker/init-ingestion-db.sql](../docker/init-ingestion-db.sql) must be promoted to a backend Alembic migration before deploying M9 against a shared production database.
-- **`candidate_k=20` Recall Ceiling & Multi-Section Misses (M8 Finding):** Cross-encoder reranking substantially improves ranking within `candidate_k=20`, and `Top-7` (`HR@7=0.9643`, `MRR@7=0.8333`, `nDCG@7=0.8374`, `43/45` relevant chunks) maximizes chunk retention vs `Top-5` (`41/45`), while queries whose missing sub-chunks fall outside Stage-1 `candidate_k=20` (e.g., `EVAL-ORGB-011` at DB rank `#21`) cannot be recovered by Stage-2 reranking alone.
-- **Small Evaluation Corpus Size:** Retrieval benchmark metrics (`eval/datasets/kb_eval_v1.json`) currently measure the 10-document Markdown corpus (`113` chunks).
+- **Exact Cosine Scan (`M6-FU-02`):** Exact vector scan is intentionally used on the current evaluation corpora; ANN/HNSW indexing is deferred until corpus growth justifies approximate search.
+- **Shared DB Schema Promotion:** `ingestion_jobs` DDL/RLS in [docker/init-ingestion-db.sql](../docker/init-ingestion-db.sql) and `idx_kb_fts_en` in [docker/init-fts-test-db.sql](../docker/init-fts-test-db.sql) must be promoted to backend Alembic migrations before deploying against a shared production database.
+- **Opt-In Production Defaults & `Top-7` Tuning:** Exp 1–7 retrieval and chunking optimizations (`query_hybrid`, `candidate_k=10/15`, `batch_size=8`, `coalesce_small_h3`, `structure_aware_v2`, `prose_overlap_tokens=50`) and `Top-7` (`M8-FU-02`) remain opt-in pending explicit promotion approval.
+- **Small Evaluation Corpus Size:** Retrieval benchmark metrics (`kb_eval_v1.json` and `m9_pdf_eval_v1.json`) currently measure synthetic 10-document Markdown and 5-document PDF corpora.
 
-### Proposed Future Work (M10+, Not Yet Implemented)
-- **M10+ Retrieval Recall & Hybrid Fusion:** Hybrid retrieval combining dense embeddings with lexical/sparse scoring (e.g., PostgreSQL FTS / BM25 + RRF), query/heading enrichment, or tuned `candidate_k` / default `top_k` promotion (`Top-7`).
-- HNSW/ANN vector index benchmarking once corpus scale grows (`M6-FU-02`).
-- Shared backend DB Alembic migration for `ingestion_jobs` and answer-generation evaluation.
+### Proposed Future Work
+- Explicit promotion of the verified Exp 1–7 retrieval/chunking defaults and `Top-7` tuning (`M8-FU-02`).
+- No-answer abstention calibration (`M8-FU-03`) and HNSW/ANN vector index benchmarking once corpus scale grows (`M6-FU-02`).
+- Shared backend DB Alembic migrations (`ingestion_jobs`, `idx_kb_fts_en`) and answer-generation evaluation.
 - End-to-end integration with the separate Backend, MCP tools, and LangGraph orchestrator services, plus an optional demonstration UI ([Decision D-001](./DECISIONS.md)).

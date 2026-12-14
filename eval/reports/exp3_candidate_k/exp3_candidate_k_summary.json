@@ -1,0 +1,2622 @@
+{
+  "m7": {
+    "corpus": "m7",
+    "database": "rag_fts_m7_db",
+    "dataset": "eval/datasets/kb_eval_v1.json",
+    "queries": 28,
+    "security_checks": 15,
+    "chunks": 113,
+    "modes": {
+      "dense": {
+        "10": {
+          "candidate_k": 10,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9286,
+              "recall": 0.8095,
+              "precision": 0.4048,
+              "mrr": 0.8095,
+              "ndcg": 0.7691
+            },
+            "5": {
+              "hit_rate": 0.9286,
+              "recall": 0.8512,
+              "precision": 0.2643,
+              "mrr": 0.8095,
+              "ndcg": 0.7936
+            },
+            "10": {
+              "hit_rate": 0.9643,
+              "recall": 0.9464,
+              "precision": 0.1536,
+              "mrr": 0.8155,
+              "ndcg": 0.828
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7679,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.5012,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.8929,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 43,
+            "stage1_micro_recall": 0.9556,
+            "stage1_queries_any_hit": 27,
+            "stage1_queries_full_recall": 26,
+            "actual_candidate_count_min": 10,
+            "actual_candidate_count_mean": 10.0,
+            "actual_candidate_count_max": 10
+          },
+          "latency_ms": {
+            "embed_mean": 18.346,
+            "db_mean": 4.445,
+            "rerank_mean": 378.599,
+            "rerank_p50": 349.709,
+            "rerank_p95": 606.099,
+            "total_mean": 401.39,
+            "total_p50": 373.263,
+            "total_p95": 627.922
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "15": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9286,
+              "recall": 0.8095,
+              "precision": 0.4048,
+              "mrr": 0.8095,
+              "ndcg": 0.7691
+            },
+            "5": {
+              "hit_rate": 0.9286,
+              "recall": 0.8512,
+              "precision": 0.2643,
+              "mrr": 0.8095,
+              "ndcg": 0.7936
+            },
+            "10": {
+              "hit_rate": 0.9643,
+              "recall": 0.9464,
+              "precision": 0.1536,
+              "mrr": 0.8155,
+              "ndcg": 0.828
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.75,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4917,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.8929,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 43,
+            "stage1_micro_recall": 0.9556,
+            "stage1_queries_any_hit": 27,
+            "stage1_queries_full_recall": 26,
+            "actual_candidate_count_min": 15,
+            "actual_candidate_count_mean": 15.0,
+            "actual_candidate_count_max": 15
+          },
+          "latency_ms": {
+            "embed_mean": 13.918,
+            "db_mean": 4.012,
+            "rerank_mean": 457.617,
+            "rerank_p50": 460.511,
+            "rerank_p95": 614.426,
+            "total_mean": 475.547,
+            "total_p50": 476.399,
+            "total_p95": 631.278
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9286,
+              "recall": 0.8095,
+              "precision": 0.4048,
+              "mrr": 0.8095,
+              "ndcg": 0.7691
+            },
+            "5": {
+              "hit_rate": 0.9286,
+              "recall": 0.8512,
+              "precision": 0.2643,
+              "mrr": 0.8095,
+              "ndcg": 0.7936
+            },
+            "10": {
+              "hit_rate": 0.9643,
+              "recall": 0.9643,
+              "precision": 0.1571,
+              "mrr": 0.8155,
+              "ndcg": 0.8343
+            },
+            "20": {
+              "hit_rate": 0.9643,
+              "recall": 0.9643,
+              "precision": 0.0786,
+              "mrr": 0.8155,
+              "ndcg": 0.8343
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.75,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4786,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.375,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.8929,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 44,
+            "stage1_micro_recall": 0.9778,
+            "stage1_queries_any_hit": 27,
+            "stage1_queries_full_recall": 27,
+            "actual_candidate_count_min": 20,
+            "actual_candidate_count_mean": 20.0,
+            "actual_candidate_count_max": 20
+          },
+          "latency_ms": {
+            "embed_mean": 13.999,
+            "db_mean": 4.084,
+            "rerank_mean": 634.221,
+            "rerank_p50": 624.794,
+            "rerank_p95": 849.688,
+            "total_mean": 652.303,
+            "total_p50": 640.316,
+            "total_p95": 883.333
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "30": {
+          "candidate_k": 30,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0804,
+              "mrr": 0.8274,
+              "ndcg": 0.8512
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.372,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 45,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 28,
+            "actual_candidate_count_min": 22,
+            "actual_candidate_count_mean": 27.14,
+            "actual_candidate_count_max": 30
+          },
+          "latency_ms": {
+            "embed_mean": 13.77,
+            "db_mean": 3.923,
+            "rerank_mean": 834.491,
+            "rerank_p50": 878.901,
+            "rerank_p95": 1119.116,
+            "total_mean": 852.184,
+            "total_p50": 896.472,
+            "total_p95": 1135.452
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "40": {
+          "candidate_k": 40,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0804,
+              "mrr": 0.8274,
+              "ndcg": 0.8512
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 45,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 28,
+            "actual_candidate_count_min": 22,
+            "actual_candidate_count_mean": 33.57,
+            "actual_candidate_count_max": 40
+          },
+          "latency_ms": {
+            "embed_mean": 12.81,
+            "db_mean": 3.864,
+            "rerank_mean": 956.54,
+            "rerank_p50": 1116.995,
+            "rerank_p95": 1300.858,
+            "total_mean": 973.214,
+            "total_p50": 1134.575,
+            "total_p95": 1316.91
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "50": {
+          "candidate_k": 50,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0804,
+              "mrr": 0.8274,
+              "ndcg": 0.8512
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 45,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 28,
+            "actual_candidate_count_min": 22,
+            "actual_candidate_count_mean": 38.57,
+            "actual_candidate_count_max": 50
+          },
+          "latency_ms": {
+            "embed_mean": 16.053,
+            "db_mean": 4.486,
+            "rerank_mean": 1236.74,
+            "rerank_p50": 1327.614,
+            "rerank_p95": 1936.945,
+            "total_mean": 1257.279,
+            "total_p50": 1347.048,
+            "total_p95": 1963.647
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        }
+      },
+      "rrf": {
+        "10": {
+          "candidate_k": 10,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.9048,
+              "precision": 0.2786,
+              "mrr": 0.8214,
+              "ndcg": 0.8199
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9821,
+              "precision": 0.1571,
+              "mrr": 0.8274,
+              "ndcg": 0.8462
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.9107,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7738,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4524,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9524,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 44,
+            "stage1_micro_recall": 0.9778,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 27,
+            "actual_candidate_count_min": 10,
+            "actual_candidate_count_mean": 10.0,
+            "actual_candidate_count_max": 10
+          },
+          "latency_ms": {
+            "embed_mean": 12.81,
+            "db_mean": 14.409,
+            "rerank_mean": 264.685,
+            "rerank_p50": 259.674,
+            "rerank_p95": 345.203,
+            "total_mean": 291.904,
+            "total_p50": 284.575,
+            "total_p95": 374.928
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "15": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4875,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 44,
+            "stage1_micro_recall": 0.9778,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 27,
+            "actual_candidate_count_min": 15,
+            "actual_candidate_count_mean": 15.0,
+            "actual_candidate_count_max": 15
+          },
+          "latency_ms": {
+            "embed_mean": 12.542,
+            "db_mean": 15.002,
+            "rerank_mean": 406.104,
+            "rerank_p50": 403.943,
+            "rerank_p95": 500.855,
+            "total_mean": 433.648,
+            "total_p50": 430.998,
+            "total_p95": 536.26
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 0.9821,
+              "precision": 0.0786,
+              "mrr": 0.8274,
+              "ndcg": 0.8453
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.494,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 44,
+            "stage1_micro_recall": 0.9778,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 27,
+            "actual_candidate_count_min": 20,
+            "actual_candidate_count_mean": 20.0,
+            "actual_candidate_count_max": 20
+          },
+          "latency_ms": {
+            "embed_mean": 14.232,
+            "db_mean": 14.78,
+            "rerank_mean": 539.705,
+            "rerank_p50": 537.518,
+            "rerank_p95": 677.391,
+            "total_mean": 568.717,
+            "total_p50": 565.772,
+            "total_p95": 708.225
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "30": {
+          "candidate_k": 30,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0804,
+              "mrr": 0.8274,
+              "ndcg": 0.8512
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.369,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 45,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 28,
+            "actual_candidate_count_min": 22,
+            "actual_candidate_count_mean": 27.14,
+            "actual_candidate_count_max": 30
+          },
+          "latency_ms": {
+            "embed_mean": 13.659,
+            "db_mean": 14.812,
+            "rerank_mean": 786.681,
+            "rerank_p50": 828.116,
+            "rerank_p95": 1061.151,
+            "total_mean": 815.153,
+            "total_p50": 854.62,
+            "total_p95": 1090.783
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "40": {
+          "candidate_k": 40,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0804,
+              "mrr": 0.8274,
+              "ndcg": 0.8512
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 45,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 28,
+            "actual_candidate_count_min": 22,
+            "actual_candidate_count_mean": 33.57,
+            "actual_candidate_count_max": 40
+          },
+          "latency_ms": {
+            "embed_mean": 14.025,
+            "db_mean": 16.0,
+            "rerank_mean": 1046.099,
+            "rerank_p50": 1155.682,
+            "rerank_p95": 1574.633,
+            "total_mean": 1076.124,
+            "total_p50": 1186.51,
+            "total_p95": 1611.81
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        },
+        "50": {
+          "candidate_k": 50,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0804,
+              "mrr": 0.8274,
+              "ndcg": 0.8512
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 45,
+            "stage1_relevant_found": 45,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 28,
+            "stage1_queries_full_recall": 28,
+            "actual_candidate_count_min": 22,
+            "actual_candidate_count_mean": 38.57,
+            "actual_candidate_count_max": 50
+          },
+          "latency_ms": {
+            "embed_mean": 14.447,
+            "db_mean": 15.736,
+            "rerank_mean": 1200.85,
+            "rerank_p50": 1429.404,
+            "rerank_p95": 1749.156,
+            "total_mean": 1231.033,
+            "total_p50": 1458.923,
+            "total_p95": 1802.861
+          },
+          "security_passed": "15/15",
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ]
+        }
+      }
+    }
+  },
+  "m10": {
+    "corpus": "m10",
+    "database": "rag_fts_m10_db",
+    "dataset": "eval/datasets/m9_pdf_eval_v1.json",
+    "queries": 22,
+    "security_checks": 14,
+    "chunks": 71,
+    "modes": {
+      "dense": {
+        "10": {
+          "candidate_k": 10,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.9236
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9545,
+              "precision": 0.3182,
+              "mrr": 0.9773,
+              "ndcg": 0.929
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.1636,
+              "mrr": 0.9773,
+              "ndcg": 0.9332
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.9091,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8864,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8258,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9621,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 36,
+            "stage1_micro_recall": 0.973,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 21,
+            "actual_candidate_count_min": 10,
+            "actual_candidate_count_mean": 10.0,
+            "actual_candidate_count_max": 10
+          },
+          "latency_ms": {
+            "embed_mean": 14.925,
+            "db_mean": 3.576,
+            "rerank_mean": 350.715,
+            "rerank_p50": 334.969,
+            "rerank_p95": 459.501,
+            "total_mean": 369.217,
+            "total_p50": 354.643,
+            "total_p95": 476.059
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-001",
+            "M10-ORGA-011"
+          ]
+        },
+        "15": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9558
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.803,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 14.64,
+            "actual_candidate_count_max": 15
+          },
+          "latency_ms": {
+            "embed_mean": 16.556,
+            "db_mean": 3.95,
+            "rerank_mean": 582.43,
+            "rerank_p50": 562.345,
+            "rerank_p95": 764.212,
+            "total_mean": 602.936,
+            "total_p50": 580.829,
+            "total_p95": 787.69
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9556
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9556
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.803,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6818,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 17.82,
+            "actual_candidate_count_max": 20
+          },
+          "latency_ms": {
+            "embed_mean": 15.391,
+            "db_mean": 3.857,
+            "rerank_mean": 677.78,
+            "rerank_p50": 669.961,
+            "rerank_p95": 850.837,
+            "total_mean": 697.029,
+            "total_p50": 689.375,
+            "total_p95": 874.355
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "30": {
+          "candidate_k": 30,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 23.36,
+            "actual_candidate_count_max": 30
+          },
+          "latency_ms": {
+            "embed_mean": 17.749,
+            "db_mean": 4.055,
+            "rerank_mean": 971.699,
+            "rerank_p50": 1061.487,
+            "rerank_p95": 1651.245,
+            "total_mean": 993.502,
+            "total_p50": 1079.128,
+            "total_p95": 1687.934
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "40": {
+          "candidate_k": 40,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 25.41,
+            "actual_candidate_count_max": 40
+          },
+          "latency_ms": {
+            "embed_mean": 14.965,
+            "db_mean": 3.717,
+            "rerank_mean": 962.701,
+            "rerank_p50": 1062.994,
+            "rerank_p95": 1610.401,
+            "total_mean": 981.384,
+            "total_p50": 1081.252,
+            "total_p95": 1627.575
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "50": {
+          "candidate_k": 50,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 25.95,
+            "actual_candidate_count_max": 43
+          },
+          "latency_ms": {
+            "embed_mean": 15.499,
+            "db_mean": 4.085,
+            "rerank_mean": 1027.619,
+            "rerank_p50": 1077.307,
+            "rerank_p95": 1777.958,
+            "total_mean": 1047.203,
+            "total_p50": 1095.848,
+            "total_p95": 1804.326
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        }
+      },
+      "rrf": {
+        "10": {
+          "candidate_k": 10,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.956
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8864,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.803,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 10,
+            "actual_candidate_count_mean": 10.0,
+            "actual_candidate_count_max": 10
+          },
+          "latency_ms": {
+            "embed_mean": 16.363,
+            "db_mean": 14.425,
+            "rerank_mean": 387.375,
+            "rerank_p50": 362.279,
+            "rerank_p95": 523.887,
+            "total_mean": 418.163,
+            "total_p50": 391.571,
+            "total_p95": 578.076
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "15": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9556
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.803,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 14.64,
+            "actual_candidate_count_max": 15
+          },
+          "latency_ms": {
+            "embed_mean": 15.653,
+            "db_mean": 14.896,
+            "rerank_mean": 568.814,
+            "rerank_p50": 542.241,
+            "rerank_p95": 798.015,
+            "total_mean": 599.363,
+            "total_p50": 570.727,
+            "total_p95": 824.853
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 17.82,
+            "actual_candidate_count_max": 20
+          },
+          "latency_ms": {
+            "embed_mean": 22.98,
+            "db_mean": 15.147,
+            "rerank_mean": 717.215,
+            "rerank_p50": 701.912,
+            "rerank_p95": 991.919,
+            "total_mean": 755.343,
+            "total_p50": 736.703,
+            "total_p95": 1029.466
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "30": {
+          "candidate_k": 30,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 23.36,
+            "actual_candidate_count_max": 30
+          },
+          "latency_ms": {
+            "embed_mean": 13.618,
+            "db_mean": 13.718,
+            "rerank_mean": 787.063,
+            "rerank_p50": 939.85,
+            "rerank_p95": 1051.156,
+            "total_mean": 814.399,
+            "total_p50": 966.37,
+            "total_p95": 1084.795
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "40": {
+          "candidate_k": 40,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 25.41,
+            "actual_candidate_count_max": 40
+          },
+          "latency_ms": {
+            "embed_mean": 13.4,
+            "db_mean": 13.987,
+            "rerank_mean": 854.408,
+            "rerank_p50": 968.691,
+            "rerank_p95": 1372.938,
+            "total_mean": 881.796,
+            "total_p50": 993.648,
+            "total_p95": 1407.823
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        },
+        "50": {
+          "candidate_k": 50,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "stage1_pool_coverage": {
+            "total_expected_chunks": 37,
+            "stage1_relevant_found": 37,
+            "stage1_micro_recall": 1.0,
+            "stage1_queries_any_hit": 22,
+            "stage1_queries_full_recall": 22,
+            "actual_candidate_count_min": 13,
+            "actual_candidate_count_mean": 25.95,
+            "actual_candidate_count_max": 43
+          },
+          "latency_ms": {
+            "embed_mean": 13.689,
+            "db_mean": 14.172,
+            "rerank_mean": 880.646,
+            "rerank_p50": 975.253,
+            "rerank_p95": 1464.252,
+            "total_mean": 908.507,
+            "total_p50": 1000.245,
+            "total_p95": 1497.551
+          },
+          "security_passed": "14/14",
+          "weak_cases": [
+            "M10-ORGA-011"
+          ]
+        }
+      }
+    }
+  }
+}

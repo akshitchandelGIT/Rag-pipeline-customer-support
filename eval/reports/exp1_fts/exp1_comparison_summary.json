@@ -1,0 +1,516 @@
+{
+  "m7": {
+    "corpus": "m7",
+    "database": "rag_fts_m7_db",
+    "dataset": "eval/datasets/kb_eval_v1.json",
+    "queries": 28,
+    "security_checks": 15,
+    "chunks": 113,
+    "dense": {
+      "chunk_metrics": {
+        "1": {
+          "hit_rate": 0.6071428571428571,
+          "recall": 0.44642857142857145,
+          "precision": 0.6071428571428571,
+          "mrr": 0.6071428571428571,
+          "ndcg": 0.6071428571428571
+        },
+        "3": {
+          "hit_rate": 0.8214285714285714,
+          "recall": 0.6666666666666666,
+          "precision": 0.3333333333333333,
+          "mrr": 0.6904761904761905,
+          "ndcg": 0.6337939543496525
+        },
+        "5": {
+          "hit_rate": 0.8571428571428571,
+          "recall": 0.7797619047619048,
+          "precision": 0.2500000000000001,
+          "mrr": 0.6976190476190476,
+          "ndcg": 0.6921505773276603
+        },
+        "10": {
+          "hit_rate": 0.9642857142857143,
+          "recall": 0.9464285714285714,
+          "precision": 0.15357142857142864,
+          "mrr": 0.7124999999999998,
+          "ndcg": 0.7507613776532952
+        },
+        "20": {
+          "hit_rate": 0.9642857142857143,
+          "recall": 0.9642857142857143,
+          "precision": 0.07857142857142861,
+          "mrr": 0.7124999999999998,
+          "ndcg": 0.7557469267198934
+        }
+      },
+      "doc_metrics": {
+        "1": {
+          "hit_rate": 1.0,
+          "recall": 0.9642857142857143,
+          "precision": 1.0,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "3": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.8630952380952381,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.7500000000000001,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.5011904761904762,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.37499999999999994,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        }
+      },
+      "passage_hit_at_5": 0.8095238095238095,
+      "coverage": {
+        "total_expected_chunks": 45,
+        "relevant_chunks_found_at_5": 35,
+        "relevant_chunks_found_at_20": 44,
+        "micro_recall_at_5": 0.7778,
+        "micro_recall_at_20": 0.9778,
+        "non_empty_result_queries": 28,
+        "queries_with_any_hit_at_20": 27,
+        "queries_with_full_recall_at_20": 27
+      },
+      "db_latency_ms": {
+        "mean": 4.149,
+        "p50": 4.098,
+        "p95": 5.163
+      },
+      "embed_latency_ms": {
+        "mean": 15.067,
+        "p50": 15.296,
+        "p95": 17.727
+      },
+      "security_passed": "15/15"
+    },
+    "fts": {
+      "chunk_metrics": {
+        "1": {
+          "hit_rate": 0.8214285714285714,
+          "recall": 0.5773809523809523,
+          "precision": 0.8214285714285714,
+          "mrr": 0.8214285714285714,
+          "ndcg": 0.8214285714285714
+        },
+        "3": {
+          "hit_rate": 0.9642857142857143,
+          "recall": 0.8333333333333333,
+          "precision": 0.41666666666666663,
+          "mrr": 0.8928571428571429,
+          "ndcg": 0.8268153758367159
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 0.9285714285714286,
+          "precision": 0.292857142857143,
+          "mrr": 0.9,
+          "ndcg": 0.8724001692483739
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 0.9642857142857143,
+          "precision": 0.15535714285714292,
+          "mrr": 0.9,
+          "ndcg": 0.8874998061914685
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 0.9642857142857143,
+          "precision": 0.08795383538030598,
+          "mrr": 0.9,
+          "ndcg": 0.8874998061914685
+        }
+      },
+      "doc_metrics": {
+        "1": {
+          "hit_rate": 1.0,
+          "recall": 0.9642857142857143,
+          "precision": 1.0,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "3": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.9285714285714286,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.8095238095238094,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.4613095238095238,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.3672619047619047,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        }
+      },
+      "passage_hit_at_5": 0.9642857142857143,
+      "coverage": {
+        "total_expected_chunks": 45,
+        "relevant_chunks_found_at_5": 41,
+        "relevant_chunks_found_at_20": 43,
+        "micro_recall_at_5": 0.9111,
+        "micro_recall_at_20": 0.9556,
+        "non_empty_result_queries": 28,
+        "queries_with_any_hit_at_20": 28,
+        "queries_with_full_recall_at_20": 26
+      },
+      "db_latency_ms": {
+        "mean": 10.035,
+        "p50": 9.895,
+        "p95": 17.805
+      },
+      "security_passed": "15/15"
+    },
+    "complementary": {
+      "fts_finds_dense_misses_top5": [
+        {
+          "case_id": "EVAL-ORGA-004",
+          "query": "How long is a Nexora Cloud account locked after too many failed sign-in attempts?",
+          "document_id": "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+          "chunk_index": 8,
+          "dense_rank_top20": 6,
+          "fts_rank_top20": 1
+        },
+        {
+          "case_id": "EVAL-ORGA-010",
+          "query": "What are the SLA response targets for P1 through P4 tickets, and how is a locked priority changed after the initial reply?",
+          "document_id": "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+          "chunk_index": 3,
+          "dense_rank_top20": 10,
+          "fts_rank_top20": 5
+        },
+        {
+          "case_id": "EVAL-ORGA-011",
+          "query": "What is the standard refund window for monthly versus annual Nexora Cloud subscriptions?",
+          "document_id": "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+          "chunk_index": 2,
+          "dense_rank_top20": 8,
+          "fts_rank_top20": 2
+        },
+        {
+          "case_id": "EVAL-ORGB-002",
+          "query": "How do I activate a VertexFlow inbound mailbox, and how many confirmation resends are allowed per hour?",
+          "document_id": "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+          "chunk_index": 8,
+          "dense_rank_top20": 8,
+          "fts_rank_top20": 1
+        },
+        {
+          "case_id": "EVAL-ORGB-004",
+          "query": "What happens if my VertexFlow sign-in link expires, and what is the lockout period after failed login attempts?",
+          "document_id": "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+          "chunk_index": 6,
+          "dense_rank_top20": 8,
+          "fts_rank_top20": 5
+        },
+        {
+          "case_id": "EVAL-ORGB-009",
+          "query": "When should a VertexFlow request escalate to Desk Tier 2 versus the Intrusion Response Runbook owner?",
+          "document_id": "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+          "chunk_index": 7,
+          "dense_rank_top20": 10,
+          "fts_rank_top20": 2
+        },
+        {
+          "case_id": "EVAL-ORGB-011",
+          "query": "What is VertexFlow's standard return window for monthly and annual plans?",
+          "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+          "chunk_index": 2,
+          "dense_rank_top20": null,
+          "fts_rank_top20": 1
+        },
+        {
+          "case_id": "EVAL-ORGB-013",
+          "query": "Who must approve a 10,000 USD VertexFlow refund, what payment methods can receive refunds, and what happens if ledger documentation is missing?",
+          "document_id": "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+          "chunk_index": 6,
+          "dense_rank_top20": 6,
+          "fts_rank_top20": 1
+        }
+      ],
+      "dense_finds_fts_misses_top5": [
+        {
+          "case_id": "EVAL-ORGA-014",
+          "query": "Who handles customer threats of lawsuits or billing fraud allegations before anyone replies?",
+          "document_id": "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+          "chunk_index": 7,
+          "dense_rank_top20": 3,
+          "fts_rank_top20": null
+        },
+        {
+          "case_id": "EVAL-ORGB-005",
+          "query": "Why would our team's weekend overdue alerts keep firing or service clock appear skewed?",
+          "document_id": "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+          "chunk_index": 10,
+          "dense_rank_top20": 2,
+          "fts_rank_top20": 6
+        }
+      ]
+    }
+  },
+  "m10": {
+    "corpus": "m10",
+    "database": "rag_fts_m10_db",
+    "dataset": "eval/datasets/m9_pdf_eval_v1.json",
+    "queries": 22,
+    "security_checks": 14,
+    "chunks": 71,
+    "dense": {
+      "chunk_metrics": {
+        "1": {
+          "hit_rate": 0.8181818181818182,
+          "recall": 0.5227272727272727,
+          "precision": 0.8181818181818182,
+          "mrr": 0.8181818181818182,
+          "ndcg": 0.696969696969697
+        },
+        "3": {
+          "hit_rate": 1.0,
+          "recall": 0.9090909090909091,
+          "precision": 0.49999999999999994,
+          "mrr": 0.9015151515151516,
+          "ndcg": 0.8045389682803843
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 0.9545454545454546,
+          "precision": 0.3181818181818183,
+          "mrr": 0.9015151515151516,
+          "ndcg": 0.826105022722389
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 0.9772727272727273,
+          "precision": 0.1636363636363637,
+          "mrr": 0.9015151515151516,
+          "ndcg": 0.836032633486851
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.0965472027972028,
+          "mrr": 0.9015151515151516,
+          "ndcg": 0.8461817302535014
+        }
+      },
+      "doc_metrics": {
+        "1": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 1.0,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "3": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.9772727272727273,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.9318181818181818,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.8257575757575757,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.6818181818181818,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        }
+      },
+      "passage_hit_at_5": 0.9545454545454546,
+      "coverage": {
+        "total_expected_chunks": 37,
+        "relevant_chunks_found_at_5": 35,
+        "relevant_chunks_found_at_20": 37,
+        "micro_recall_at_5": 0.9459,
+        "micro_recall_at_20": 1.0,
+        "non_empty_result_queries": 22,
+        "queries_with_any_hit_at_20": 22,
+        "queries_with_full_recall_at_20": 22
+      },
+      "db_latency_ms": {
+        "mean": 4.152,
+        "p50": 4.057,
+        "p95": 5.122
+      },
+      "embed_latency_ms": {
+        "mean": 17.524,
+        "p50": 17.613,
+        "p95": 20.636
+      },
+      "security_passed": "14/14"
+    },
+    "fts": {
+      "chunk_metrics": {
+        "1": {
+          "hit_rate": 1.0,
+          "recall": 0.6590909090909091,
+          "precision": 1.0,
+          "mrr": 1.0,
+          "ndcg": 0.9696969696969696
+        },
+        "3": {
+          "hit_rate": 1.0,
+          "recall": 0.9545454545454546,
+          "precision": 0.5303030303030302,
+          "mrr": 1.0,
+          "ndcg": 0.9680353886831419
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 0.9772727272727273,
+          "precision": 0.3272727272727274,
+          "mrr": 1.0,
+          "ndcg": 0.9728782856004852
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.17121212121212126,
+          "mrr": 1.0,
+          "ndcg": 0.9766467918921949
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.11353608512699422,
+          "mrr": 1.0,
+          "ndcg": 0.9766467918921949
+        }
+      },
+      "doc_metrics": {
+        "1": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 1.0,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "3": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.9090909090909091,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "5": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.8257575757575757,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "10": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.7727272727272727,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        },
+        "20": {
+          "hit_rate": 1.0,
+          "recall": 1.0,
+          "precision": 0.6969696969696969,
+          "mrr": 1.0,
+          "ndcg": 1.0
+        }
+      },
+      "passage_hit_at_5": 0.9848484848484848,
+      "coverage": {
+        "total_expected_chunks": 37,
+        "relevant_chunks_found_at_5": 36,
+        "relevant_chunks_found_at_20": 37,
+        "micro_recall_at_5": 0.973,
+        "micro_recall_at_20": 1.0,
+        "non_empty_result_queries": 22,
+        "queries_with_any_hit_at_20": 22,
+        "queries_with_full_recall_at_20": 22
+      },
+      "db_latency_ms": {
+        "mean": 8.851,
+        "p50": 7.359,
+        "p95": 16.714
+      },
+      "security_passed": "14/14"
+    },
+    "complementary": {
+      "fts_finds_dense_misses_top5": [
+        {
+          "case_id": "M10-ORGA-001",
+          "query": "When an order is already in Packed status, can it still be cancelled and who must approve it?",
+          "document_id": "ee1e2aba-2016-489b-b3e4-a992478c4413",
+          "chunk_index": 3,
+          "dense_rank_top20": 12,
+          "fts_rank_top20": 1
+        },
+        {
+          "case_id": "M10-ORGB-006",
+          "query": "How many annual leave days do full-time employees get by length of service, and how do new starters accrue leave in their first year?",
+          "document_id": "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+          "chunk_index": 3,
+          "dense_rank_top20": 6,
+          "fts_rank_top20": 2
+        }
+      ],
+      "dense_finds_fts_misses_top5": [
+        {
+          "case_id": "M10-ORGA-011",
+          "query": "How many days does the company have to fulfill a customer's personal data access request, who reviews third-party details, and what happens to staff who access records without a business reason?",
+          "document_id": "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+          "chunk_index": 6,
+          "dense_rank_top20": 4,
+          "fts_rank_top20": 9
+        }
+      ]
+    }
+  }
+}

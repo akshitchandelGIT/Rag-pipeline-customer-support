@@ -1,0 +1,325 @@
+{
+  "experiment": "Exp 6: PDF Chunk Overlap Optimization (0, 50, 80, 100 WP)",
+  "generated_utc": "2026-12-14T10:25:33Z",
+  "sample_count": 4,
+  "samples": [
+    {
+      "sample_id": "SAMPLE-1-PRIVACY-DATA-ACCESS-CROSS-PAGE",
+      "document_title": "Data Privacy and Customer Information Policy",
+      "section": "3. Data Access (Pages 1-2)",
+      "source_pdf": "data/pdf_samples/data_privacy_policy.pdf",
+      "note": "Unsplit section is 183 WP (fits w256 intact; splits under w180 cleanly along WordPiece overlap without cutting unrelated sections or losing Pages 1-2 continuity).",
+      "variants": {
+        "exp5_baseline": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 183,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w256_ov0": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 183,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w180_ov0": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 164,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly."
+          },
+          {
+            "chunk_index": 5,
+            "wordpiece_tokens": 42,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nStaff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w180_ov50": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 164,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly."
+          },
+          {
+            "chunk_index": 5,
+            "wordpiece_tokens": 92,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nit for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w180_ov80": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 164,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly."
+          },
+          {
+            "chunk_index": 5,
+            "wordpiece_tokens": 122,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nverification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w180_ov100": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 164,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly."
+          },
+          {
+            "chunk_index": 5,
+            "wordpiece_tokens": 142,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nrequest.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": "SAMPLE-2-REFUND-APPROVED-TRACE-LIST",
+      "document_title": "Customer Refund Policy",
+      "section": "7. Refund Approved But Not Received (Page 3)",
+      "source_pdf": "data/pdf_samples/customer_refund_policy.pdf",
+      "note": "Largest M10 PDF section (255 WP). Fits intact inside w256 (1 chunk vs Exp 5's 235-WP split); under w180, ov=0 & ov=50 emit 2 chunks while ov=80 & ov=100 expand to 3 chunks.",
+      "variants": {
+        "exp5_baseline": [
+          {
+            "chunk_index": 10,
+            "wordpiece_tokens": 222,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\n[Continuation: 7. Refund Approved But Not Received (Part 1)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. "
+          },
+          {
+            "chunk_index": 11,
+            "wordpiece_tokens": 88,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\n[Continuation: 7. Refund Approved But Not Received (Part 2)]\n\nIf the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w256_ov0": [
+          {
+            "chunk_index": 10,
+            "wordpiece_tokens": 255,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w180_ov0": [
+          {
+            "chunk_index": 11,
+            "wordpiece_tokens": 173,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date."
+          },
+          {
+            "chunk_index": 12,
+            "wordpiece_tokens": 105,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w180_ov50": [
+          {
+            "chunk_index": 11,
+            "wordpiece_tokens": 173,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date."
+          },
+          {
+            "chunk_index": 12,
+            "wordpiece_tokens": 154,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nstatus and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w180_ov80": [
+          {
+            "chunk_index": 11,
+            "wordpiece_tokens": 173,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date."
+          },
+          {
+            "chunk_index": 12,
+            "wordpiece_tokens": 160,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nfour digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer."
+          },
+          {
+            "chunk_index": 13,
+            "wordpiece_tokens": 128,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\ncustomer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w180_ov100": [
+          {
+            "chunk_index": 11,
+            "wordpiece_tokens": 173,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date."
+          },
+          {
+            "chunk_index": 12,
+            "wordpiece_tokens": 180,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nto the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer."
+          },
+          {
+            "chunk_index": 13,
+            "wordpiece_tokens": 148,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nrefund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": "SAMPLE-3-REFUND-ELIGIBILITY-BULLETS",
+      "document_title": "Customer Refund Policy",
+      "section": "2. Refund Eligibility (Page 1)",
+      "source_pdf": "data/pdf_samples/customer_refund_policy.pdf",
+      "note": "206 WP bulleted eligibility rules + partial-refund paragraph: stays 1 chunk at w256; at w180, overlap=50/80/100 reconnects partial-refund rules to bullet items.",
+      "variants": {
+        "exp5_baseline": [
+          {
+            "chunk_index": 1,
+            "wordpiece_tokens": 206,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nA customer is eligible for a full refund when the purchase meets the conditions below and the\nrequest is submitted within the time limits in Section 3. Refunds are issued to the original\npayment method wherever possible.\n\n\n- The item was damaged, defective or materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected. For example, if one item in\na three-item order is missing, the refund covers that item's price and its share of any discount,\nbut not the other two items."
+          }
+        ],
+        "w256_ov0": [
+          {
+            "chunk_index": 1,
+            "wordpiece_tokens": 206,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nA customer is eligible for a full refund when the purchase meets the conditions below and the\nrequest is submitted within the time limits in Section 3. Refunds are issued to the original\npayment method wherever possible.\n\n\n- The item was damaged, defective or materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected. For example, if one item in\na three-item order is missing, the refund covers that item's price and its share of any discount,\nbut not the other two items."
+          }
+        ],
+        "w180_ov0": [
+          {
+            "chunk_index": 1,
+            "wordpiece_tokens": 168,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nA customer is eligible for a full refund when the purchase meets the conditions below and the\nrequest is submitted within the time limits in Section 3. Refunds are issued to the original\npayment method wherever possible.\n\n\n- The item was damaged, defective or materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected."
+          },
+          {
+            "chunk_index": 2,
+            "wordpiece_tokens": 58,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nFor example, if one item in\na three-item order is missing, the refund covers that item's price and its share of any discount,\nbut not the other two items."
+          }
+        ],
+        "w180_ov50": [
+          {
+            "chunk_index": 1,
+            "wordpiece_tokens": 168,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nA customer is eligible for a full refund when the purchase meets the conditions below and the\nrequest is submitted within the time limits in Section 3. Refunds are issued to the original\npayment method wherever possible.\n\n\n- The item was damaged, defective or materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected."
+          },
+          {
+            "chunk_index": 2,
+            "wordpiece_tokens": 108,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nwas not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected. For example, if one item in\na three-item order is missing, the refund covers that item's price and its share of any discount,\nbut not the other two items."
+          }
+        ],
+        "w180_ov80": [
+          {
+            "chunk_index": 1,
+            "wordpiece_tokens": 168,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nA customer is eligible for a full refund when the purchase meets the conditions below and the\nrequest is submitted within the time limits in Section 3. Refunds are issued to the original\npayment method wherever possible.\n\n\n- The item was damaged, defective or materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected."
+          },
+          {
+            "chunk_index": 2,
+            "wordpiece_tokens": 138,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nhas not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected. For example, if one item in\na three-item order is missing, the refund covers that item's price and its share of any discount,\nbut not the other two items."
+          }
+        ],
+        "w180_ov100": [
+          {
+            "chunk_index": 1,
+            "wordpiece_tokens": 168,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nA customer is eligible for a full refund when the purchase meets the conditions below and the\nrequest is submitted within the time limits in Section 3. Refunds are issued to the original\npayment method wherever possible.\n\n\n- The item was damaged, defective or materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected."
+          },
+          {
+            "chunk_index": 2,
+            "wordpiece_tokens": 158,
+            "breadcrumb": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]",
+            "content": "[Document: Customer Refund Policy > 2. Refund Eligibility (Page 1)]\n\nor materially different from its product description when\n\n\ndelivered.\n\n\n- The wrong item was shipped and the customer has not used it.\n- The order was not delivered and the carrier has confirmed the parcel was lost.\n- The order was placed in error and cancellation was not possible before dispatch (see the\n\n\nOrder Cancellation Policy).\n\n\n- The customer has returned the item in its original condition with all accessories and\n\n\npackaging, within the return window.\nPartial refunds may be offered where only part of an order is affected. For example, if one item in\na three-item order is missing, the refund covers that item's price and its share of any discount,\nbut not the other two items."
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": "SAMPLE-4-TABLE-NO-OVERLAP-INVARIANT",
+      "document_title": "Employee Leave Policy",
+      "section": "4. Leave Requests Table (Page 2)",
+      "source_pdf": "data/pdf_samples/employee_leave_policy.pdf",
+      "note": "Tables never receive sliding overlap across any configuration and preserve complete rows and repeated column headers.",
+      "variants": {
+        "exp5_baseline": [
+          {
+            "chunk_index": 6,
+            "wordpiece_tokens": 167,
+            "breadcrumb": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager",
+            "content": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager"
+          }
+        ],
+        "w256_ov0": [
+          {
+            "chunk_index": 6,
+            "wordpiece_tokens": 167,
+            "breadcrumb": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager",
+            "content": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager"
+          }
+        ],
+        "w180_ov0": [
+          {
+            "chunk_index": 7,
+            "wordpiece_tokens": 167,
+            "breadcrumb": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager",
+            "content": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager"
+          }
+        ],
+        "w180_ov50": [
+          {
+            "chunk_index": 7,
+            "wordpiece_tokens": 167,
+            "breadcrumb": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager",
+            "content": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager"
+          }
+        ],
+        "w180_ov80": [
+          {
+            "chunk_index": 7,
+            "wordpiece_tokens": 167,
+            "breadcrumb": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager",
+            "content": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager"
+          }
+        ],
+        "w180_ov100": [
+          {
+            "chunk_index": 7,
+            "wordpiece_tokens": 167,
+            "breadcrumb": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager",
+            "content": "[Document: Employee Leave Policy > 4. Leave Requests > Page 2 | Type: table | Table: Table 2 (Page 2) (Part 1/1)]\nTableID: tbl-002 | Columns: Type of leave | Minimum notice | Approver\nRow 1: Type of leave = Annual leave, up to 5 consecutive days | Minimum notice = 3 working days | Approver = Line manager\nRow 2: Type of leave = Annual leave, more than 5 consecutive days | Minimum notice = 10 working days | Approver = Line manager and department head\nRow 3: Type of leave = Parental leave | Minimum notice = As set out in the Parental Leave Procedure | Approver = Human Resources\nRow 4: Type of leave = Compassionate leave | Minimum notice = As soon as practicable | Approver = Line manager"
+          }
+        ]
+      }
+    }
+  ]
+}

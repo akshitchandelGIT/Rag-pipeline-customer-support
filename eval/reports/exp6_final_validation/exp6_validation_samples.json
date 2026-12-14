@@ -1,0 +1,82 @@
+{
+  "experiment": "Exp 6 Final Configuration Validation (256/0 vs 256/50 vs 180/50)",
+  "generated_utc": "2026-12-14T10:43:19Z",
+  "samples": [
+    {
+      "sample_id": "VAL-SAMPLE-1-REFUND-APPROVED-255WP",
+      "document_title": "Customer Refund Policy",
+      "section": "7. Refund Approved But Not Received (Page 3)",
+      "note": "Largest M10 PDF section (255 WP). Both 256/0 and 256/50 keep it as 1 unsplit chunk (0 unnecessary splits -> identical output), whereas 180/50 splits into 2 overlapping chunks (173 + 154 WP, 49 WP overlap).",
+      "variants": {
+        "w256_ov0": [
+          {
+            "chunk_index": 10,
+            "wordpiece_tokens": 255,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w256_ov50": [
+          {
+            "chunk_index": 10,
+            "wordpiece_tokens": 255,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ],
+        "w180_ov50": [
+          {
+            "chunk_index": 11,
+            "wordpiece_tokens": 173,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nIf a customer reports that an approved refund has not arrived, the agent must first check the\nrefund reference in the case. If the reference shows the refund was issued more than 10\nbusiness days ago, the agent submits a payment trace request to the Finance Department. The\ntrace must include the refund reference, the issue date and the last four digits of the card or\naccount reference provided by the customer. Customers are never asked to share full card\nnumbers or security codes.\n1 Confirm the refund status and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date."
+          },
+          {
+            "chunk_index": 12,
+            "wordpiece_tokens": 154,
+            "breadcrumb": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]",
+            "content": "[Document: Customer Refund Policy > 7. Refund Approved But Not Received (Page 3)]\n\nstatus and issue date in the refund case.\n2 If the refund was issued within the last 10 business days, tell the customer the normal\nprocessing time and set a follow-up reminder for the fourth business day after the expected\narrival date.\n3 If the refund was issued more than 10 business days ago, raise a payment trace with the\nFinance Department.\n4 The Finance Department responds within 5 business days. If the refund has failed, it is\nreissued to the same account or to an alternative method agreed with the customer.\n5 Update the case with the outcome and close it only after the customer confirms receipt or the\nreissued refund has been confirmed."
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": "VAL-SAMPLE-2-PRIVACY-DATA-ACCESS-183WP",
+      "document_title": "Data Privacy and Customer Information Policy",
+      "section": "3. Data Access (Pages 1-2)",
+      "note": "Cross-page section (183 WP). Both 256/0 and 256/50 preserve it intact in 1 chunk; 180/50 splits at Pages 1-2 boundary into 2 chunks (164 + 92 WP, 50 WP overlap).",
+      "variants": {
+        "w256_ov0": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 183,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w256_ov50": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 183,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ],
+        "w180_ov50": [
+          {
+            "chunk_index": 4,
+            "wordpiece_tokens": 164,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nCustomers may request a copy of the personal information held about them. Requests can be\nmade from the Privacy settings page or by contacting the Customer Support Team. The\nCompany responds within 30 days of receiving a verified request.\n1 The customer submits a data access request from the Privacy settings page.\n2 The identity verification check is completed using the standard process in the Customer\nAccount Management Guide.\n3 The Data Protection Officer's team compiles the information and reviews it for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly."
+          },
+          {
+            "chunk_index": 5,
+            "wordpiece_tokens": 92,
+            "breadcrumb": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]",
+            "content": "[Document: Data Privacy and Customer Information Policy > 3. Data Access (Pages 1-2)]\n\nit for information\nabout other people, which must be removed.\n4 The information is provided in a structured electronic format unless the customer asks for\nanother format.\nInternal staff may access customer information only where needed for their role. Access is\nlogged and reviewed monthly. Staff who access records without a business reason are subject to disciplinary action under the Employee Conduct Policy."
+          }
+        ]
+      }
+    }
+  ]
+}

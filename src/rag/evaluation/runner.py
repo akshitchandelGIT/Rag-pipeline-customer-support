@@ -329,6 +329,30 @@ def _validate_positive_int(value: int, name: str, *, minimum: int = 1) -> int:
     return value
 
 
+def resolve_valid_eval_cutoffs(
+    candidate_k: Optional[int],
+    requested_k_values: Sequence[int] = VALID_K_VALUES,
+) -> Tuple[int, ...]:
+    """Filter requested evaluation cutoffs so no K exceeds candidate_k.
+
+    Prevents reporting @20 metrics when Stage-1 candidate_k < 20.
+    """
+    if not requested_k_values:
+        raise EvaluationExecutionError("requested_k_values must not be empty")
+    normalized_ks = tuple(
+        dict.fromkeys(_validate_positive_int(k, "k_values[]") for k in requested_k_values)
+    )
+    if candidate_k is None:
+        return normalized_ks
+    resolved_ck = _validate_positive_int(candidate_k, "candidate_k")
+    valid_ks = tuple(k for k in normalized_ks if k <= resolved_ck)
+    if not valid_ks:
+        raise EvaluationExecutionError(
+            f"No requested cutoffs {normalized_ks} are <= candidate_k ({resolved_ck})"
+        )
+    return valid_ks
+
+
 def _validate_target_profile(target_profile: str) -> str:
     if not isinstance(target_profile, str) or target_profile not in VALID_TARGET_PROFILES:
         raise EvaluationExecutionError(

@@ -210,6 +210,8 @@ def _build_strict_reranker_client(
         max_content_chars=env_cfg.max_content_chars,
         max_concurrent_requests=env_cfg.max_concurrent_requests,
         queue_timeout_seconds=env_cfg.queue_timeout_seconds,
+        length_bucket_batching=env_cfg.length_bucket_batching,
+        dynamic_quantization=env_cfg.dynamic_quantization,
     )
     client = CrossEncoderRerankerClient(strict_cfg, local_files_only=local_files_only)
     client.load_model()
