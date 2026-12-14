@@ -1,0 +1,2235 @@
+{
+  "experiment": "Exp 5: Structure-Aware Chunking",
+  "constraints": {
+    "overlap_tokens": 0,
+    "max_wordpiece_tokens": 256,
+    "rrf": {
+      "k_rrf": 20,
+      "dense_weight": 1.0,
+      "lexical_weight": 1.0
+    },
+    "reranker": {
+      "variant": "opt_fp32_bs8",
+      "batch_size": 8,
+      "length_bucket_batching": true,
+      "dynamic_quantization": false
+    }
+  },
+  "corpora": {
+    "m7": {
+      "before_db": "rag_fts_m7_db",
+      "after_db": "rag_exp5_m7_db",
+      "queries": 28,
+      "security_checks": 15,
+      "token_distribution_before": {
+        "chunk_count": 113,
+        "min_wp": 38,
+        "mean_wp": 91.7,
+        "p50_wp": 85.0,
+        "p95_wp": 158.0,
+        "max_wp": 182,
+        "under_60_wp": 8,
+        "over_256_wp": 0,
+        "overlap_tokens": 0
+      },
+      "token_distribution_after": {
+        "chunk_count": 99,
+        "min_wp": 60,
+        "mean_wp": 102.9,
+        "p50_wp": 95.0,
+        "p95_wp": 158.1,
+        "max_wp": 182,
+        "under_60_wp": 0,
+        "over_256_wp": 0,
+        "overlap_tokens": 0
+      },
+      "before_metrics": {
+        "stage1_rrf_k20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.6429,
+              "recall": 0.4643,
+              "precision": 0.6429,
+              "mrr": 0.6429,
+              "ndcg": 0.6429
+            },
+            "3": {
+              "hit_rate": 0.8929,
+              "recall": 0.7619,
+              "precision": 0.3929,
+              "mrr": 0.7679,
+              "ndcg": 0.729
+            },
+            "5": {
+              "hit_rate": 0.9286,
+              "recall": 0.881,
+              "precision": 0.2786,
+              "mrr": 0.7768,
+              "ndcg": 0.7857
+            },
+            "10": {
+              "hit_rate": 0.9643,
+              "recall": 0.9286,
+              "precision": 0.15,
+              "mrr": 0.7827,
+              "ndcg": 0.8032
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 0.9821,
+              "precision": 0.0786,
+              "mrr": 0.7853,
+              "ndcg": 0.8149
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.9464,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7917,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "weak_cases": [
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011"
+          ],
+          "security_passed": "15/15",
+          "latency_ms": {
+            "embed_mean": 14.044,
+            "db_mean": 14.973,
+            "rerank_mean": null,
+            "rerank_p50": null,
+            "rerank_p95": null,
+            "total_mean": 29.017,
+            "total_p50": 28.468,
+            "total_p95": 35.758
+          }
+        },
+        "rerank_rrf_k15_bs8": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4875,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ],
+          "security_passed": "15/15",
+          "latency_ms": {
+            "embed_mean": 12.633,
+            "db_mean": 14.339,
+            "rerank_mean": 313.148,
+            "rerank_p50": 295.671,
+            "rerank_p95": 444.245,
+            "total_mean": 340.12,
+            "total_p50": 323.262,
+            "total_p95": 475.678
+          }
+        },
+        "rerank_rrf_k20_bs8": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5119,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9643,
+              "recall": 0.8452,
+              "precision": 0.4167,
+              "mrr": 0.8214,
+              "ndcg": 0.787
+            },
+            "5": {
+              "hit_rate": 0.9643,
+              "recall": 0.8869,
+              "precision": 0.2714,
+              "mrr": 0.8214,
+              "ndcg": 0.8115
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8274,
+              "ndcg": 0.8425
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 0.9821,
+              "precision": 0.0786,
+              "mrr": 0.8274,
+              "ndcg": 0.8453
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8929,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.756,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.494,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3661,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9286,
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-012",
+            "EVAL-ORGB-013"
+          ],
+          "security_passed": "15/15",
+          "latency_ms": {
+            "embed_mean": 13.659,
+            "db_mean": 15.807,
+            "rerank_mean": 435.302,
+            "rerank_p50": 409.659,
+            "rerank_p95": 628.91,
+            "total_mean": 464.768,
+            "total_p50": 439.45,
+            "total_p95": 671.658
+          }
+        }
+      },
+      "after_metrics": {
+        "stage1_rrf_k20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.7143,
+              "recall": 0.5179,
+              "precision": 0.7143,
+              "mrr": 0.7143,
+              "ndcg": 0.7143
+            },
+            "3": {
+              "hit_rate": 0.9286,
+              "recall": 0.7857,
+              "precision": 0.4048,
+              "mrr": 0.8214,
+              "ndcg": 0.7622
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9345,
+              "precision": 0.2929,
+              "mrr": 0.8375,
+              "ndcg": 0.8319
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8375,
+              "ndcg": 0.842
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0831,
+              "mrr": 0.8375,
+              "ndcg": 0.8502
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.9107,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7857,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4923,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3571,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9643,
+          "weak_cases": [
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-004",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011"
+          ],
+          "security_passed": "15/15",
+          "latency_ms": {
+            "embed_mean": 17.397,
+            "db_mean": 16.025,
+            "rerank_mean": null,
+            "rerank_p50": null,
+            "rerank_p95": null,
+            "total_mean": 33.421,
+            "total_p50": 30.148,
+            "total_p95": 45.637
+          }
+        },
+        "rerank_rrf_k15_bs8": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.75,
+              "recall": 0.5298,
+              "precision": 0.75,
+              "mrr": 0.75,
+              "ndcg": 0.75
+            },
+            "3": {
+              "hit_rate": 0.9286,
+              "recall": 0.8095,
+              "precision": 0.4167,
+              "mrr": 0.8333,
+              "ndcg": 0.7841
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9405,
+              "precision": 0.2929,
+              "mrr": 0.8512,
+              "ndcg": 0.8478
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8512,
+              "ndcg": 0.856
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.875,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7381,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4815,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9702,
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-013"
+          ],
+          "security_passed": "15/15",
+          "latency_ms": {
+            "embed_mean": 12.638,
+            "db_mean": 14.675,
+            "rerank_mean": 328.723,
+            "rerank_p50": 317.591,
+            "rerank_p95": 412.906,
+            "total_mean": 356.035,
+            "total_p50": 345.873,
+            "total_p95": 442.249
+          }
+        },
+        "rerank_rrf_k20_bs8": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.75,
+              "recall": 0.5298,
+              "precision": 0.75,
+              "mrr": 0.75,
+              "ndcg": 0.75
+            },
+            "3": {
+              "hit_rate": 0.9286,
+              "recall": 0.8095,
+              "precision": 0.4167,
+              "mrr": 0.8333,
+              "ndcg": 0.7841
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9405,
+              "precision": 0.2929,
+              "mrr": 0.8512,
+              "ndcg": 0.8478
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 0.1536,
+              "mrr": 0.8512,
+              "ndcg": 0.856
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0831,
+              "mrr": 0.8512,
+              "ndcg": 0.8639
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 0.9643,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.875,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7381,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.4851,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3571,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9702,
+          "weak_cases": [
+            "EVAL-ORGA-005",
+            "EVAL-ORGA-010",
+            "EVAL-ORGA-011",
+            "EVAL-ORGA-014",
+            "EVAL-ORGB-010",
+            "EVAL-ORGB-011",
+            "EVAL-ORGB-013"
+          ],
+          "security_passed": "15/15",
+          "latency_ms": {
+            "embed_mean": 12.729,
+            "db_mean": 14.672,
+            "rerank_mean": 402.103,
+            "rerank_p50": 399.359,
+            "rerank_p95": 492.962,
+            "total_mean": 429.504,
+            "total_p50": 428.93,
+            "total_p95": 524.749
+          }
+        }
+      },
+      "ground_truth_realignment": [
+        {
+          "case_id": "EVAL-ORGA-001",
+          "old_refs": [
+            [
+              "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              1
+            ]
+          ],
+          "new_refs": [
+            [
+              "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              1
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-002",
+          "old_refs": [
+            [
+              "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              2
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-003",
+          "old_refs": [
+            [
+              "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              3
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-004",
+          "old_refs": [
+            [
+              "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "9d1e6b47-2a3c-4f8e-b5d0-6c7a1e9f4b28",
+              6
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-005",
+          "old_refs": [
+            [
+              "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              9
+            ]
+          ],
+          "new_refs": [
+            [
+              "3f8a2c1e-7b4d-4e9a-9c61-2d5f0a8b7e13",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-006",
+          "old_refs": [
+            [
+              "5b2f8d3a-1e6c-4a7b-8d9f-0e3c2b5a7f41",
+              5
+            ]
+          ],
+          "new_refs": [
+            [
+              "5b2f8d3a-1e6c-4a7b-8d9f-0e3c2b5a7f41",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-007",
+          "old_refs": [
+            [
+              "5b2f8d3a-1e6c-4a7b-8d9f-0e3c2b5a7f41",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "5b2f8d3a-1e6c-4a7b-8d9f-0e3c2b5a7f41",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-008",
+          "old_refs": [
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              7
+            ],
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              7
+            ],
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-009",
+          "old_refs": [
+            [
+              "5b2f8d3a-1e6c-4a7b-8d9f-0e3c2b5a7f41",
+              10
+            ]
+          ],
+          "new_refs": [
+            [
+              "5b2f8d3a-1e6c-4a7b-8d9f-0e3c2b5a7f41",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-010",
+          "old_refs": [
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              5
+            ],
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              9
+            ],
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              3
+            ],
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              5
+            ],
+            [
+              "c7e4a9f2-6d1b-4c8e-a3f5-8b0d2e1c9a57",
+              9
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-011",
+          "old_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              2
+            ]
+          ],
+          "new_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              2
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-012",
+          "old_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              3
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-013",
+          "old_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              5
+            ],
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              6
+            ]
+          ],
+          "new_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              5
+            ],
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              6
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGA-014",
+          "old_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              8
+            ],
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              7
+            ]
+          ],
+          "new_refs": [
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              7
+            ],
+            [
+              "1a6d3f8c-9e2b-4d5a-b7c0-4f8e6a2d3b92",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-001",
+          "old_refs": [
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              4
+            ]
+          ],
+          "new_refs": [
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              3
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-002",
+          "old_refs": [
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              3
+            ],
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              2
+            ],
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-003",
+          "old_refs": [
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              4
+            ],
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              0
+            ]
+          ],
+          "new_refs": [
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              0
+            ],
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-004",
+          "old_refs": [
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              6
+            ],
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              5
+            ],
+            [
+              "e2a8f5c6-9b3d-4a1e-b7f2-5d0c8e4a1b63",
+              6
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-005",
+          "old_refs": [
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              7
+            ],
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              10
+            ]
+          ],
+          "new_refs": [
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              6
+            ],
+            [
+              "7c3e9a1d-4f2b-4e6a-8d5c-1b9f7e3a2c04",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-006",
+          "old_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              5
+            ]
+          ],
+          "new_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              5
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-007",
+          "old_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              6
+            ],
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              9
+            ]
+          ],
+          "new_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              6
+            ],
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-008",
+          "old_refs": [
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              5
+            ],
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              5
+            ],
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-009",
+          "old_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              10
+            ],
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              7
+            ]
+          ],
+          "new_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              9
+            ],
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-010",
+          "old_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              4
+            ],
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              10
+            ]
+          ],
+          "new_refs": [
+            [
+              "4d9b6e2f-8a1c-4f3d-9e7b-2c5a0f8d6e18",
+              4
+            ],
+            [
+              "a5f1c8d4-3e7b-4b9a-8c2f-9d6e1a4b7c35",
+              9
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-011",
+          "old_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              2
+            ]
+          ],
+          "new_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              2
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-012",
+          "old_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              5
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              2
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-013",
+          "old_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              6
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              4
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              10
+            ]
+          ],
+          "new_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              3
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              5
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              9
+            ]
+          ]
+        },
+        {
+          "case_id": "EVAL-ORGB-014",
+          "old_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              9
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              7
+            ],
+            [
+              "8e3c7b1a-5d9f-4c2e-a6b8-3f1d0e9c5a72",
+              8
+            ]
+          ]
+        }
+      ]
+    },
+    "m10": {
+      "before_db": "rag_fts_m10_db",
+      "after_db": "rag_exp5_m10_db",
+      "queries": 22,
+      "security_checks": 14,
+      "token_distribution_before": {
+        "chunk_count": 71,
+        "min_wp": 23,
+        "mean_wp": 100.1,
+        "p50_wp": 95.0,
+        "p95_wp": 182.0,
+        "max_wp": 209,
+        "under_60_wp": 20,
+        "over_256_wp": 0,
+        "overlap_tokens": 0
+      },
+      "token_distribution_after": {
+        "chunk_count": 52,
+        "min_wp": 49,
+        "mean_wp": 126.0,
+        "p50_wp": 117.5,
+        "p95_wp": 201.6,
+        "max_wp": 222,
+        "under_60_wp": 2,
+        "over_256_wp": 0,
+        "overlap_tokens": 0
+      },
+      "before_metrics": {
+        "stage1_rrf_k20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.8636,
+              "recall": 0.5682,
+              "precision": 0.8636,
+              "mrr": 0.8636,
+              "ndcg": 0.7727
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.5455,
+              "mrr": 0.9318,
+              "ndcg": 0.908
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.3364,
+              "mrr": 0.9318,
+              "ndcg": 0.9129
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9318,
+              "ndcg": 0.9129
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9318,
+              "ndcg": 0.9129
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.9318,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8409,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8106,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 1.0,
+          "weak_cases": [],
+          "security_passed": "14/14",
+          "latency_ms": {
+            "embed_mean": 14.741,
+            "db_mean": 14.093,
+            "rerank_mean": null,
+            "rerank_p50": null,
+            "rerank_p95": null,
+            "total_mean": 28.834,
+            "total_p50": 27.189,
+            "total_p95": 38.515
+          }
+        },
+        "rerank_rrf_k15_bs8": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9556
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.803,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "weak_cases": [
+            "M10-ORGA-011"
+          ],
+          "security_passed": "14/14",
+          "latency_ms": {
+            "embed_mean": 12.416,
+            "db_mean": 13.055,
+            "rerank_mean": 339.514,
+            "rerank_p50": 336.41,
+            "rerank_p95": 401.578,
+            "total_mean": 364.984,
+            "total_p50": 363.453,
+            "total_p95": 431.251
+          }
+        },
+        "rerank_rrf_k20_bs8": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.6136,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8939
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9318,
+              "precision": 0.5152,
+              "mrr": 0.9773,
+              "ndcg": 0.941
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.3273,
+              "mrr": 0.9773,
+              "ndcg": 0.9518
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1682,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.0965,
+              "mrr": 0.9773,
+              "ndcg": 0.9554
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.7955,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 0.9848,
+          "weak_cases": [
+            "M10-ORGA-011"
+          ],
+          "security_passed": "14/14",
+          "latency_ms": {
+            "embed_mean": 12.276,
+            "db_mean": 13.27,
+            "rerank_mean": 394.62,
+            "rerank_p50": 413.513,
+            "rerank_p95": 498.963,
+            "total_mean": 420.165,
+            "total_p50": 441.5,
+            "total_p95": 531.815
+          }
+        }
+      },
+      "after_metrics": {
+        "stage1_rrf_k20": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.8636,
+              "recall": 0.6818,
+              "precision": 0.8636,
+              "mrr": 0.8636,
+              "ndcg": 0.7727
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.4697,
+              "mrr": 0.9318,
+              "ndcg": 0.908
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.2818,
+              "mrr": 0.9318,
+              "ndcg": 0.908
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1485,
+              "mrr": 0.9318,
+              "ndcg": 0.9125
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1015,
+              "mrr": 0.9318,
+              "ndcg": 0.9125
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.9318,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8636,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.697,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 1.0,
+          "weak_cases": [
+            "M10-ORGB-008"
+          ],
+          "security_passed": "14/14",
+          "latency_ms": {
+            "embed_mean": 14.287,
+            "db_mean": 13.05,
+            "rerank_mean": null,
+            "rerank_p50": null,
+            "rerank_p95": null,
+            "total_mean": 27.337,
+            "total_p50": 26.578,
+            "total_p95": 38.664
+          }
+        },
+        "rerank_rrf_k15_bs8": {
+          "candidate_k": 15,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.7273,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8636
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.4697,
+              "mrr": 0.9773,
+              "ndcg": 0.9232
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.2909,
+              "mrr": 0.9773,
+              "ndcg": 0.9394
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1485,
+              "mrr": 0.9773,
+              "ndcg": 0.9394
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 1.0,
+          "weak_cases": [],
+          "security_passed": "14/14",
+          "latency_ms": {
+            "embed_mean": 12.537,
+            "db_mean": 12.384,
+            "rerank_mean": 353.47,
+            "rerank_p50": 370.049,
+            "rerank_p95": 461.391,
+            "total_mean": 378.391,
+            "total_p50": 396.014,
+            "total_p95": 486.137
+          }
+        },
+        "rerank_rrf_k20_bs8": {
+          "candidate_k": 20,
+          "evaluated_cutoffs": [
+            1,
+            3,
+            5,
+            10,
+            20
+          ],
+          "chunk_metrics": {
+            "1": {
+              "hit_rate": 0.9545,
+              "recall": 0.7273,
+              "precision": 0.9545,
+              "mrr": 0.9545,
+              "ndcg": 0.8636
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 0.9773,
+              "precision": 0.4697,
+              "mrr": 0.9773,
+              "ndcg": 0.9232
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.2909,
+              "mrr": 0.9773,
+              "ndcg": 0.9394
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1485,
+              "mrr": 0.9773,
+              "ndcg": 0.9394
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1015,
+              "mrr": 0.9773,
+              "ndcg": 0.9394
+            }
+          },
+          "doc_metrics": {
+            "1": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "3": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8788,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.8561,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6818,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            },
+            "20": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.6742,
+              "mrr": 1.0,
+              "ndcg": 1.0
+            }
+          },
+          "passage_hit_at_5": 1.0,
+          "weak_cases": [],
+          "security_passed": "14/14",
+          "latency_ms": {
+            "embed_mean": 12.351,
+            "db_mean": 12.152,
+            "rerank_mean": 394.674,
+            "rerank_p50": 432.816,
+            "rerank_p95": 511.395,
+            "total_mean": 419.177,
+            "total_p50": 457.124,
+            "total_p95": 539.247
+          }
+        }
+      },
+      "ground_truth_realignment": [
+        {
+          "case_id": "M10-ORGA-001",
+          "old_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              3
+            ],
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              4
+            ]
+          ],
+          "new_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              1
+            ],
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              2
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-002",
+          "old_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              5
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-003",
+          "old_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              10
+            ]
+          ],
+          "new_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-004",
+          "old_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              5
+            ],
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              7
+            ]
+          ],
+          "new_refs": [
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              3
+            ],
+            [
+              "ee1e2aba-2016-489b-b3e4-a992478c4413",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-005",
+          "old_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              2
+            ],
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              1
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-006",
+          "old_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              5
+            ]
+          ],
+          "new_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              2
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-007",
+          "old_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              11
+            ],
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              12
+            ]
+          ],
+          "new_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              6
+            ],
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-008",
+          "old_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              14
+            ],
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              13
+            ]
+          ],
+          "new_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              8
+            ],
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              9
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-009",
+          "old_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              15
+            ],
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              16
+            ]
+          ],
+          "new_refs": [
+            [
+              "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01",
+              10
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-010",
+          "old_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              4
+            ]
+          ],
+          "new_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              3
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-011",
+          "old_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              5
+            ],
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              6
+            ]
+          ],
+          "new_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-012",
+          "old_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              9
+            ],
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              10
+            ]
+          ],
+          "new_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              6
+            ],
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              7
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGA-013",
+          "old_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              11
+            ]
+          ],
+          "new_refs": [
+            [
+              "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02",
+              8
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-001",
+          "old_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              5
+            ]
+          ],
+          "new_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              3
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-002",
+          "old_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              7
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-003",
+          "old_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              13
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              12
+            ]
+          ],
+          "new_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              8
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              9
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-004",
+          "old_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              14
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              9
+            ]
+          ],
+          "new_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              5
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              10
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-005",
+          "old_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              15
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              3
+            ]
+          ],
+          "new_refs": [
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              1
+            ],
+            [
+              "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",
+              11
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-006",
+          "old_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              3
+            ],
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              2
+            ]
+          ],
+          "new_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              1
+            ],
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              2
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-007",
+          "old_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              5
+            ],
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              6
+            ]
+          ],
+          "new_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              4
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-008",
+          "old_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              9
+            ],
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              8
+            ]
+          ],
+          "new_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              5
+            ],
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              6
+            ]
+          ]
+        },
+        {
+          "case_id": "M10-ORGB-009",
+          "old_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              11
+            ]
+          ],
+          "new_refs": [
+            [
+              "6bc23c9f-0ac4-40cf-a762-ce6da951e413",
+              8
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "representative_samples_artifact": "eval/reports/exp5_structure_chunking/exp5_representative_samples.json"
+}

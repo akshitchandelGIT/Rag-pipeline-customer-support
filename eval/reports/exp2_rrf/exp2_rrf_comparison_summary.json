@@ -1,0 +1,1259 @@
+{
+  "m7": {
+    "corpus": "m7",
+    "database": "rag_fts_m7_db",
+    "dataset": "eval/datasets/kb_eval_v1.json",
+    "queries": 28,
+    "security_checks": 15,
+    "chunks": 113,
+    "runs": {
+      "dense": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.6071,
+            "recall": 0.4464,
+            "precision": 0.6071,
+            "mrr": 0.6071,
+            "ndcg": 0.6071
+          },
+          "3": {
+            "hit_rate": 0.8214,
+            "recall": 0.6667,
+            "precision": 0.3333,
+            "mrr": 0.6905,
+            "ndcg": 0.6338
+          },
+          "5": {
+            "hit_rate": 0.8571,
+            "recall": 0.7798,
+            "precision": 0.25,
+            "mrr": 0.6976,
+            "ndcg": 0.6922
+          },
+          "10": {
+            "hit_rate": 0.9643,
+            "recall": 0.9464,
+            "precision": 0.1536,
+            "mrr": 0.7125,
+            "ndcg": 0.7508
+          },
+          "20": {
+            "hit_rate": 0.9643,
+            "recall": 0.9643,
+            "precision": 0.0786,
+            "mrr": 0.7125,
+            "ndcg": 0.7557
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8631,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.75,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.5012,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.375,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.8095,
+        "coverage": {
+          "total_expected_chunks": 45,
+          "relevant_chunks_found_at_5": 35,
+          "relevant_chunks_found_at_20": 44,
+          "micro_recall_at_5": 0.7778,
+          "micro_recall_at_20": 0.9778,
+          "queries_with_any_hit_at_20": 27,
+          "queries_with_full_recall_at_20": 27
+        },
+        "db_latency_ms": {
+          "mean": 4.257,
+          "p50": 4.091,
+          "p95": 5.801
+        },
+        "embed_latency_ms": {
+          "mean": 14.837,
+          "p50": 14.824,
+          "p95": 18.432
+        },
+        "security_passed": "15/15",
+        "weak_cases": [
+          "EVAL-ORGA-004",
+          "EVAL-ORGA-010",
+          "EVAL-ORGA-011",
+          "EVAL-ORGB-001",
+          "EVAL-ORGB-002",
+          "EVAL-ORGB-004",
+          "EVAL-ORGB-008",
+          "EVAL-ORGB-009",
+          "EVAL-ORGB-010",
+          "EVAL-ORGB-011",
+          "EVAL-ORGB-012",
+          "EVAL-ORGB-013"
+        ]
+      },
+      "fts": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.8214,
+            "recall": 0.5774,
+            "precision": 0.8214,
+            "mrr": 0.8214,
+            "ndcg": 0.8214
+          },
+          "3": {
+            "hit_rate": 0.9643,
+            "recall": 0.8333,
+            "precision": 0.4167,
+            "mrr": 0.8929,
+            "ndcg": 0.8268
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.9286,
+            "precision": 0.2929,
+            "mrr": 0.9,
+            "ndcg": 0.8724
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 0.1554,
+            "mrr": 0.9,
+            "ndcg": 0.8875
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 0.088,
+            "mrr": 0.9,
+            "ndcg": 0.8875
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9286,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8095,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.4613,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.3673,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9643,
+        "coverage": {
+          "total_expected_chunks": 45,
+          "relevant_chunks_found_at_5": 41,
+          "relevant_chunks_found_at_20": 43,
+          "micro_recall_at_5": 0.9111,
+          "micro_recall_at_20": 0.9556,
+          "queries_with_any_hit_at_20": 28,
+          "queries_with_full_recall_at_20": 26
+        },
+        "db_latency_ms": {
+          "mean": 9.195,
+          "p50": 9.557,
+          "p95": 14.237
+        },
+        "embed_latency_ms": {
+          "mean": 0.217,
+          "p50": 0.204,
+          "p95": 0.304
+        },
+        "security_passed": "15/15",
+        "weak_cases": [
+          "EVAL-ORGA-014",
+          "EVAL-ORGB-004",
+          "EVAL-ORGB-005",
+          "EVAL-ORGB-010"
+        ]
+      },
+      "rrf_k60_w1_1": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.6429,
+            "recall": 0.4643,
+            "precision": 0.6429,
+            "mrr": 0.6429,
+            "ndcg": 0.6429
+          },
+          "3": {
+            "hit_rate": 0.8929,
+            "recall": 0.7619,
+            "precision": 0.3929,
+            "mrr": 0.7679,
+            "ndcg": 0.729
+          },
+          "5": {
+            "hit_rate": 0.9286,
+            "recall": 0.881,
+            "precision": 0.2786,
+            "mrr": 0.7768,
+            "ndcg": 0.7857
+          },
+          "10": {
+            "hit_rate": 0.9643,
+            "recall": 0.9286,
+            "precision": 0.15,
+            "mrr": 0.7827,
+            "ndcg": 0.8032
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 0.9821,
+            "precision": 0.0786,
+            "mrr": 0.7853,
+            "ndcg": 0.8149
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9464,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.7857,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.522,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.3661,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9286,
+        "coverage": {
+          "total_expected_chunks": 45,
+          "relevant_chunks_found_at_5": 39,
+          "relevant_chunks_found_at_20": 44,
+          "micro_recall_at_5": 0.8667,
+          "micro_recall_at_20": 0.9778,
+          "queries_with_any_hit_at_20": 28,
+          "queries_with_full_recall_at_20": 27
+        },
+        "db_latency_ms": {
+          "mean": 15.351,
+          "p50": 14.85,
+          "p95": 21.263
+        },
+        "embed_latency_ms": {
+          "mean": 14.178,
+          "p50": 13.901,
+          "p95": 17.258
+        },
+        "security_passed": "15/15",
+        "weak_cases": [
+          "EVAL-ORGA-010",
+          "EVAL-ORGA-011",
+          "EVAL-ORGA-014",
+          "EVAL-ORGB-004",
+          "EVAL-ORGB-010",
+          "EVAL-ORGB-011"
+        ]
+      },
+      "rrf_k60_w1_05": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.6071,
+            "recall": 0.4464,
+            "precision": 0.6071,
+            "mrr": 0.6071,
+            "ndcg": 0.6071
+          },
+          "3": {
+            "hit_rate": 0.8929,
+            "recall": 0.7321,
+            "precision": 0.369,
+            "mrr": 0.744,
+            "ndcg": 0.6958
+          },
+          "5": {
+            "hit_rate": 0.9286,
+            "recall": 0.8631,
+            "precision": 0.2714,
+            "mrr": 0.7512,
+            "ndcg": 0.7592
+          },
+          "10": {
+            "hit_rate": 0.9643,
+            "recall": 0.9286,
+            "precision": 0.15,
+            "mrr": 0.7571,
+            "ndcg": 0.7834
+          },
+          "20": {
+            "hit_rate": 0.9643,
+            "recall": 0.9643,
+            "precision": 0.0786,
+            "mrr": 0.7571,
+            "ndcg": 0.7909
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8988,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.7917,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.519,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.375,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9107,
+        "coverage": {
+          "total_expected_chunks": 45,
+          "relevant_chunks_found_at_5": 38,
+          "relevant_chunks_found_at_20": 44,
+          "micro_recall_at_5": 0.8444,
+          "micro_recall_at_20": 0.9778,
+          "queries_with_any_hit_at_20": 27,
+          "queries_with_full_recall_at_20": 27
+        },
+        "db_latency_ms": {
+          "mean": 15.474,
+          "p50": 15.467,
+          "p95": 21.081
+        },
+        "embed_latency_ms": {
+          "mean": 14.905,
+          "p50": 14.775,
+          "p95": 17.253
+        },
+        "security_passed": "15/15",
+        "weak_cases": [
+          "EVAL-ORGA-010",
+          "EVAL-ORGA-011",
+          "EVAL-ORGA-014",
+          "EVAL-ORGB-004",
+          "EVAL-ORGB-008",
+          "EVAL-ORGB-009",
+          "EVAL-ORGB-010",
+          "EVAL-ORGB-011"
+        ]
+      },
+      "rrf_k20_w1_1": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.6429,
+            "recall": 0.4643,
+            "precision": 0.6429,
+            "mrr": 0.6429,
+            "ndcg": 0.6429
+          },
+          "3": {
+            "hit_rate": 0.8929,
+            "recall": 0.7619,
+            "precision": 0.3929,
+            "mrr": 0.7679,
+            "ndcg": 0.729
+          },
+          "5": {
+            "hit_rate": 0.9286,
+            "recall": 0.881,
+            "precision": 0.2786,
+            "mrr": 0.7768,
+            "ndcg": 0.7857
+          },
+          "10": {
+            "hit_rate": 0.9643,
+            "recall": 0.9286,
+            "precision": 0.15,
+            "mrr": 0.7827,
+            "ndcg": 0.8032
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 0.9821,
+            "precision": 0.0786,
+            "mrr": 0.7853,
+            "ndcg": 0.8149
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9464,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.7917,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.4923,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.3661,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9286,
+        "coverage": {
+          "total_expected_chunks": 45,
+          "relevant_chunks_found_at_5": 39,
+          "relevant_chunks_found_at_20": 44,
+          "micro_recall_at_5": 0.8667,
+          "micro_recall_at_20": 0.9778,
+          "queries_with_any_hit_at_20": 28,
+          "queries_with_full_recall_at_20": 27
+        },
+        "db_latency_ms": {
+          "mean": 15.972,
+          "p50": 15.98,
+          "p95": 22.111
+        },
+        "embed_latency_ms": {
+          "mean": 15.149,
+          "p50": 15.201,
+          "p95": 16.899
+        },
+        "security_passed": "15/15",
+        "weak_cases": [
+          "EVAL-ORGA-010",
+          "EVAL-ORGA-011",
+          "EVAL-ORGA-014",
+          "EVAL-ORGB-004",
+          "EVAL-ORGB-010",
+          "EVAL-ORGB-011"
+        ]
+      },
+      "rrf_k20_w1_05": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.6071,
+            "recall": 0.4464,
+            "precision": 0.6071,
+            "mrr": 0.6071,
+            "ndcg": 0.6071
+          },
+          "3": {
+            "hit_rate": 0.8929,
+            "recall": 0.7321,
+            "precision": 0.369,
+            "mrr": 0.7381,
+            "ndcg": 0.6912
+          },
+          "5": {
+            "hit_rate": 0.9286,
+            "recall": 0.8631,
+            "precision": 0.2714,
+            "mrr": 0.7452,
+            "ndcg": 0.7545
+          },
+          "10": {
+            "hit_rate": 0.9643,
+            "recall": 0.9464,
+            "precision": 0.1536,
+            "mrr": 0.7512,
+            "ndcg": 0.7816
+          },
+          "20": {
+            "hit_rate": 0.9643,
+            "recall": 0.9643,
+            "precision": 0.0786,
+            "mrr": 0.7512,
+            "ndcg": 0.7866
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.9643,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8988,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.7917,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.522,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.375,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9107,
+        "coverage": {
+          "total_expected_chunks": 45,
+          "relevant_chunks_found_at_5": 38,
+          "relevant_chunks_found_at_20": 44,
+          "micro_recall_at_5": 0.8444,
+          "micro_recall_at_20": 0.9778,
+          "queries_with_any_hit_at_20": 27,
+          "queries_with_full_recall_at_20": 27
+        },
+        "db_latency_ms": {
+          "mean": 17.97,
+          "p50": 17.555,
+          "p95": 27.003
+        },
+        "embed_latency_ms": {
+          "mean": 18.188,
+          "p50": 16.13,
+          "p95": 21.841
+        },
+        "security_passed": "15/15",
+        "weak_cases": [
+          "EVAL-ORGA-004",
+          "EVAL-ORGA-010",
+          "EVAL-ORGA-011",
+          "EVAL-ORGA-014",
+          "EVAL-ORGB-004",
+          "EVAL-ORGB-008",
+          "EVAL-ORGB-009",
+          "EVAL-ORGB-010",
+          "EVAL-ORGB-011"
+        ]
+      }
+    }
+  },
+  "m10": {
+    "corpus": "m10",
+    "database": "rag_fts_m10_db",
+    "dataset": "eval/datasets/m9_pdf_eval_v1.json",
+    "queries": 22,
+    "security_checks": 14,
+    "chunks": 71,
+    "runs": {
+      "dense": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.8182,
+            "recall": 0.5227,
+            "precision": 0.8182,
+            "mrr": 0.8182,
+            "ndcg": 0.697
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 0.9091,
+            "precision": 0.5,
+            "mrr": 0.9015,
+            "ndcg": 0.8045
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.9545,
+            "precision": 0.3182,
+            "mrr": 0.9015,
+            "ndcg": 0.8261
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 0.9773,
+            "precision": 0.1636,
+            "mrr": 0.9015,
+            "ndcg": 0.836
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.0965,
+            "mrr": 0.9015,
+            "ndcg": 0.8462
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9773,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9318,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8258,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.6818,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9545,
+        "coverage": {
+          "total_expected_chunks": 37,
+          "relevant_chunks_found_at_5": 35,
+          "relevant_chunks_found_at_20": 37,
+          "micro_recall_at_5": 0.9459,
+          "micro_recall_at_20": 1.0,
+          "queries_with_any_hit_at_20": 22,
+          "queries_with_full_recall_at_20": 22
+        },
+        "db_latency_ms": {
+          "mean": 4.938,
+          "p50": 4.228,
+          "p95": 9.334
+        },
+        "embed_latency_ms": {
+          "mean": 26.733,
+          "p50": 17.504,
+          "p95": 74.643
+        },
+        "security_passed": "14/14",
+        "weak_cases": [
+          "M10-ORGA-001",
+          "M10-ORGA-003",
+          "M10-ORGB-006"
+        ]
+      },
+      "fts": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 0.6591,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 0.9697
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 0.9545,
+            "precision": 0.5303,
+            "mrr": 1.0,
+            "ndcg": 0.968
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.9773,
+            "precision": 0.3273,
+            "mrr": 1.0,
+            "ndcg": 0.9729
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1712,
+            "mrr": 1.0,
+            "ndcg": 0.9766
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1135,
+            "mrr": 1.0,
+            "ndcg": 0.9766
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9091,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8258,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.7727,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.697,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9848,
+        "coverage": {
+          "total_expected_chunks": 37,
+          "relevant_chunks_found_at_5": 36,
+          "relevant_chunks_found_at_20": 37,
+          "micro_recall_at_5": 0.973,
+          "micro_recall_at_20": 1.0,
+          "queries_with_any_hit_at_20": 22,
+          "queries_with_full_recall_at_20": 22
+        },
+        "db_latency_ms": {
+          "mean": 9.797,
+          "p50": 8.158,
+          "p95": 17.386
+        },
+        "embed_latency_ms": {
+          "mean": 0.264,
+          "p50": 0.213,
+          "p95": 0.434
+        },
+        "security_passed": "14/14",
+        "weak_cases": [
+          "M10-ORGA-011"
+        ]
+      },
+      "rrf_k60_w1_1": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.8636,
+            "recall": 0.5682,
+            "precision": 0.8636,
+            "mrr": 0.8636,
+            "ndcg": 0.7727
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 0.9545,
+            "precision": 0.5303,
+            "mrr": 0.9318,
+            "ndcg": 0.8893
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.3364,
+            "mrr": 0.9318,
+            "ndcg": 0.9086
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1682,
+            "mrr": 0.9318,
+            "ndcg": 0.9086
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.0965,
+            "mrr": 0.9318,
+            "ndcg": 0.9086
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9318,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8409,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8106,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.6742,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 1.0,
+        "coverage": {
+          "total_expected_chunks": 37,
+          "relevant_chunks_found_at_5": 37,
+          "relevant_chunks_found_at_20": 37,
+          "micro_recall_at_5": 1.0,
+          "micro_recall_at_20": 1.0,
+          "queries_with_any_hit_at_20": 22,
+          "queries_with_full_recall_at_20": 22
+        },
+        "db_latency_ms": {
+          "mean": 14.71,
+          "p50": 12.341,
+          "p95": 23.399
+        },
+        "embed_latency_ms": {
+          "mean": 16.246,
+          "p50": 16.338,
+          "p95": 19.006
+        },
+        "security_passed": "14/14",
+        "weak_cases": []
+      },
+      "rrf_k60_w1_05": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.8636,
+            "recall": 0.5682,
+            "precision": 0.8636,
+            "mrr": 0.8636,
+            "ndcg": 0.7424
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 0.9091,
+            "precision": 0.5,
+            "mrr": 0.9318,
+            "ndcg": 0.844
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.9773,
+            "precision": 0.3273,
+            "mrr": 0.9318,
+            "ndcg": 0.877
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1682,
+            "mrr": 0.9318,
+            "ndcg": 0.8884
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.0965,
+            "mrr": 0.9318,
+            "ndcg": 0.8884
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9545,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8864,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8333,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.6818,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9773,
+        "coverage": {
+          "total_expected_chunks": 37,
+          "relevant_chunks_found_at_5": 36,
+          "relevant_chunks_found_at_20": 37,
+          "micro_recall_at_5": 0.973,
+          "micro_recall_at_20": 1.0,
+          "queries_with_any_hit_at_20": 22,
+          "queries_with_full_recall_at_20": 22
+        },
+        "db_latency_ms": {
+          "mean": 14.462,
+          "p50": 13.071,
+          "p95": 21.572
+        },
+        "embed_latency_ms": {
+          "mean": 15.718,
+          "p50": 15.535,
+          "p95": 20.253
+        },
+        "security_passed": "14/14",
+        "weak_cases": [
+          "M10-ORGA-001"
+        ]
+      },
+      "rrf_k20_w1_1": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.8636,
+            "recall": 0.5682,
+            "precision": 0.8636,
+            "mrr": 0.8636,
+            "ndcg": 0.7727
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 0.9773,
+            "precision": 0.5455,
+            "mrr": 0.9318,
+            "ndcg": 0.908
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.3364,
+            "mrr": 0.9318,
+            "ndcg": 0.9129
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1682,
+            "mrr": 0.9318,
+            "ndcg": 0.9129
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.0965,
+            "mrr": 0.9318,
+            "ndcg": 0.9129
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9318,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8409,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8106,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.6742,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 1.0,
+        "coverage": {
+          "total_expected_chunks": 37,
+          "relevant_chunks_found_at_5": 37,
+          "relevant_chunks_found_at_20": 37,
+          "micro_recall_at_5": 1.0,
+          "micro_recall_at_20": 1.0,
+          "queries_with_any_hit_at_20": 22,
+          "queries_with_full_recall_at_20": 22
+        },
+        "db_latency_ms": {
+          "mean": 14.608,
+          "p50": 12.715,
+          "p95": 23.45
+        },
+        "embed_latency_ms": {
+          "mean": 15.988,
+          "p50": 16.123,
+          "p95": 19.189
+        },
+        "security_passed": "14/14",
+        "weak_cases": []
+      },
+      "rrf_k20_w1_05": {
+        "chunk_metrics": {
+          "1": {
+            "hit_rate": 0.8636,
+            "recall": 0.5682,
+            "precision": 0.8636,
+            "mrr": 0.8636,
+            "ndcg": 0.7424
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 0.9091,
+            "precision": 0.5,
+            "mrr": 0.9318,
+            "ndcg": 0.844
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.9773,
+            "precision": 0.3273,
+            "mrr": 0.9318,
+            "ndcg": 0.877
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1682,
+            "mrr": 0.9318,
+            "ndcg": 0.8884
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.0965,
+            "mrr": 0.9318,
+            "ndcg": 0.8884
+          }
+        },
+        "doc_metrics": {
+          "1": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "3": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.9545,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8864,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.8333,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "20": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.6818,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          }
+        },
+        "passage_hit_at_5": 0.9773,
+        "coverage": {
+          "total_expected_chunks": 37,
+          "relevant_chunks_found_at_5": 36,
+          "relevant_chunks_found_at_20": 37,
+          "micro_recall_at_5": 0.973,
+          "micro_recall_at_20": 1.0,
+          "queries_with_any_hit_at_20": 22,
+          "queries_with_full_recall_at_20": 22
+        },
+        "db_latency_ms": {
+          "mean": 14.814,
+          "p50": 13.442,
+          "p95": 23.434
+        },
+        "embed_latency_ms": {
+          "mean": 17.551,
+          "p50": 16.17,
+          "p95": 19.217
+        },
+        "security_passed": "14/14",
+        "weak_cases": [
+          "M10-ORGA-001"
+        ]
+      }
+    }
+  }
+}

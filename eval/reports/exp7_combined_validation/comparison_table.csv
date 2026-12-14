@@ -1,0 +1,15 @@
+corpus,variant,label,database,mode,candidate_k,chunks,mean_wp,over_256_wp,text_bytes,hr_at_1,hr_at_5,recall_at_5,precision_at_5,mrr_at_5,ndcg_at_5,passage_hit_at_5,dup_rate_at_5,rerank_p50_ms,rerank_p95_ms,total_p50_ms,total_p95_ms,weak_count,security_passed
+M7,orig_dense_s1,Orig Chunks + Dense Stage-1 (limit=20),rag_fts_m7_db,dense,20,113,91.7,0,49150,0.6071,0.8571,0.7798,0.25,0.6976,0.6922,0.8095,0.0,,,18.773,24.619,12,15/15
+M7,orig_dense_ce_k20_base,Orig Chunks + Dense + Unopt CE (k=20),rag_fts_m7_db,dense,20,113,91.7,0,49150,0.7143,0.9286,0.8512,0.2643,0.8095,0.7936,0.8929,0.0,551.253,680.883,569.73,700.479,9,15/15
+M7,opt_chunks_dense_s1,Phase B Chunks + Dense Stage-1 (limit=20),rag_exp5_m7_db,dense,20,99,102.9,0,48281,0.6429,0.9286,0.8214,0.2571,0.7423,0.7213,0.8274,0.0143,,,16.101,21.752,11,15/15
+M7,opt_chunks_dense_ce_k15,Phase B Chunks + Dense + Opt CE (k=15),rag_exp5_m7_db,dense,15,99,102.9,0,48281,0.75,0.9643,0.9048,0.2857,0.8423,0.8325,0.9345,0.0286,284.938,369.356,299.774,384.131,7,15/15
+M7,combined_rrf_s1,Phase B Chunks + Hybrid RRF Stage-1 (limit=20),rag_exp5_m7_db,rrf,20,99,102.9,0,48281,0.7143,1.0,0.9345,0.2929,0.8375,0.8319,0.9643,0.0,,,26.511,34.284,6,15/15
+M7,combined_rrf_k10_opt,Combined Hybrid RRF k=10 + Opt CE [Latency Opt],rag_exp5_m7_db,rrf,10,99,102.9,0,48281,0.75,1.0,0.9405,0.2929,0.8512,0.8478,0.9702,0.0214,188.639,283.291,214.766,308.986,7,15/15
+M7,combined_rrf_k15_opt,Combined Hybrid RRF k=15 + Opt CE [Recall Buffer],rag_exp5_m7_db,rrf,15,99,102.9,0,48281,0.75,1.0,0.9405,0.2929,0.8512,0.8478,0.9702,0.0286,299.181,381.7,326.373,406.103,7,15/15
+M10,orig_dense_s1,Orig Chunks + Dense Stage-1 (limit=20),rag_fts_m10_db,dense,20,71,100.1,0,33740,0.8182,1.0,0.9545,0.3182,0.9015,0.8261,0.9545,0.0818,,,19.685,22.559,3,14/14
+M10,orig_dense_ce_k20_base,Orig Chunks + Dense + Unopt CE (k=20),rag_fts_m10_db,dense,20,71,100.1,0,33740,0.9545,1.0,0.9773,0.3273,0.9773,0.9518,0.9848,0.0545,554.189,695.689,569.818,710.594,1,14/14
+M10,opt_chunks_dense_s1,Phase B Chunks + Dense Stage-1 (limit=20),rag_exp6_w256_ov50_db,dense,20,51,127.4,0,31006,0.8182,1.0,0.9545,0.2727,0.9015,0.8489,0.9545,0.0364,,,18.473,23.865,3,14/14
+M10,opt_chunks_dense_ce_k15,Phase B Chunks + Dense + Opt CE (k=15),rag_exp6_w256_ov50_db,dense,15,51,127.4,0,31006,0.9545,1.0,1.0,0.2909,0.9773,0.9394,1.0,0.0273,325.12,472.446,340.909,487.396,0,14/14
+M10,combined_rrf_s1,Phase B Chunks + Hybrid RRF Stage-1 (limit=20),rag_exp6_w256_ov50_db,rrf,20,51,127.4,0,31006,0.8636,1.0,0.9773,0.2818,0.9318,0.908,1.0,0.0273,,,25.024,33.615,1,14/14
+M10,combined_rrf_k10_opt,Combined Hybrid RRF k=10 + Opt CE [Latency Opt],rag_exp6_w256_ov50_db,rrf,10,51,127.4,0,31006,0.9545,1.0,1.0,0.2909,0.9773,0.9394,1.0,0.0273,271.2,342.627,295.005,371.148,0,14/14
+M10,combined_rrf_k15_opt,Combined Hybrid RRF k=15 + Opt CE [Recall Buffer],rag_exp6_w256_ov50_db,rrf,15,51,127.4,0,31006,0.9545,1.0,1.0,0.2909,0.9773,0.9394,1.0,0.0273,353.613,474.655,379.794,502.561,0,14/14
