@@ -19,7 +19,7 @@ from src.rag.ingestion.exceptions import (
     IngestionValidationError,
     StagingStorageError,
 )
-from src.rag.storage.connection import validate_storage_uuid_v4
+from src.rag.storage.connection import validate_canonical_uuid
 from src.rag.storage.exceptions import StorageValidationError
 
 DEFAULT_STREAM_CHUNK_SIZE = 65_536  # 64 KiB
@@ -27,7 +27,7 @@ DEFAULT_STREAM_CHUNK_SIZE = 65_536  # 64 KiB
 
 def _validate_job_id(job_id: str) -> str:
     try:
-        validate_storage_uuid_v4(job_id, field_name="job_id")
+        validate_canonical_uuid(job_id, field_name="job_id")
     except StorageValidationError as exc:
         raise IngestionValidationError(str(exc)) from exc
     return job_id

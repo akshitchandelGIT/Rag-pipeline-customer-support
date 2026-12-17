@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the isolated M9 document ingestion stack:
 #   1. Isolated PostgreSQL + pgvector container on port 5435
-#   2. FastAPI ingestion API on port 8002
+#   2. FastAPI ingestion API on port 8004
 #   3. Background PDF ingestion worker process
 #
 # Never starts, stops, or modifies the M7 evaluation database on port 5434.
@@ -18,6 +18,7 @@ RUNTIME_DIR="$REPO_ROOT/var/rag_ingestion_runtime"
 PID_DIR="$RUNTIME_DIR/pids"
 LOG_DIR="$RUNTIME_DIR/logs"
 TOKEN_FILE="$RUNTIME_DIR/api_service.token"
+HMAC_KEY_FILE="$RUNTIME_DIR/internal_service.key"
 
 mkdir -p "$PID_DIR" "$LOG_DIR"
 chmod 700 "$RUNTIME_DIR" "$PID_DIR" "$LOG_DIR"
@@ -145,12 +146,17 @@ export RAG_INGESTION_POSTGRES_DB="${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}
 export RAG_INGESTION_POSTGRES_USER="${RAG_INGESTION_POSTGRES_USER:-postgres}"
 export RAG_INGESTION_POSTGRES_PASSWORD="${RAG_INGESTION_POSTGRES_PASSWORD:-postgres}"
 export RAG_INGESTION_STAGING_DIR="${RAG_INGESTION_STAGING_DIR:-$REPO_ROOT/var/rag_ingestion_staging}"
+export RAG_INGESTION_MAX_FILE_BYTES="${RAG_INGESTION_MAX_FILE_BYTES:-26214400}"
 export RAG_INGESTION_LOCAL_FILES_ONLY="${RAG_INGESTION_LOCAL_FILES_ONLY:-true}"
 
 export RAG_API_ENV="${RAG_API_ENV:-production}"
 export RAG_API_AUTH_REQUIRED="${RAG_API_AUTH_REQUIRED:-true}"
+export RAG_API_ALLOWED_INTERNAL_SERVICES="${RAG_API_ALLOWED_INTERNAL_SERVICES:-agentic-backend}"
+export RAG_API_HMAC_MAX_SKEW_SECONDS="${RAG_API_HMAC_MAX_SKEW_SECONDS:-60}"
+export RAG_API_HMAC_REPLAY_TTL_SECONDS="${RAG_API_HMAC_REPLAY_TTL_SECONDS:-120}"
+export RAG_API_MAX_MULTIPART_OVERHEAD_BYTES="${RAG_API_MAX_MULTIPART_OVERHEAD_BYTES:-1048576}"
 export RAG_API_HOST="${RAG_API_HOST:-127.0.0.1}"
-export RAG_API_PORT="${RAG_API_PORT:-8002}"
+export RAG_API_PORT="${RAG_API_PORT:-8004}"
 export RAG_API_LOG_LEVEL="${RAG_API_LOG_LEVEL:-INFO}"
 
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
@@ -164,7 +170,7 @@ fi
 
 if [ "$RAG_API_PORT" = "8000" ]; then
     echo "ERROR: RAG_API_PORT=$RAG_API_PORT collides with Backend (8000)." >&2
-    echo "       Use the designated M9 port 8002 instead." >&2
+    echo "       Use the designated M9 port 8004 instead." >&2
     exit 3
 fi
 
@@ -241,8 +247,32 @@ fi
 echo "      Database ready on 127.0.0.1:$RAG_INGESTION_POSTGRES_PORT/$RAG_INGESTION_POSTGRES_DB."
 
 # -----------------------------------------------------------------------------
-# 4. Securely resolve API service token without printing or exposing its value
+# 4. Securely resolve HMAC key & Bearer token without printing values
 # -----------------------------------------------------------------------------
+if [ "${RAG_API_INTERNAL_SERVICE_KEY:-}" = "replace-with-hmac-shared-secret" ]; then
+    echo "ERROR: RAG_API_INTERNAL_SERVICE_KEY is still set to the .env.example placeholder." >&2
+    echo "       Unset it or supply a real key before starting." >&2
+    exit 4
+fi
+
+HMAC_KEY_NOTICE="provided via environment"
+if [ -z "${RAG_API_INTERNAL_SERVICE_KEY:-}" ] && [ -n "${INTERNAL_SERVICE_KEY:-}" ]; then
+    export RAG_API_INTERNAL_SERVICE_KEY="$INTERNAL_SERVICE_KEY"
+    HMAC_KEY_NOTICE="provided via INTERNAL_SERVICE_KEY environment"
+elif [ -z "${RAG_API_INTERNAL_SERVICE_KEY:-}" ]; then
+    if [ -s "$HMAC_KEY_FILE" ]; then
+        RAG_API_INTERNAL_SERVICE_KEY="$(tr -d '\r\n' < "$HMAC_KEY_FILE")"
+        export RAG_API_INTERNAL_SERVICE_KEY
+        HMAC_KEY_NOTICE="loaded from $HMAC_KEY_FILE (0600)"
+    else
+        "$VENV_PYTHON" -c "import secrets, sys; sys.stdout.write(secrets.token_hex(32))" > "$HMAC_KEY_FILE"
+        chmod 600 "$HMAC_KEY_FILE"
+        RAG_API_INTERNAL_SERVICE_KEY="$(tr -d '\r\n' < "$HMAC_KEY_FILE")"
+        export RAG_API_INTERNAL_SERVICE_KEY
+        HMAC_KEY_NOTICE="generated securely at $HMAC_KEY_FILE (0600)"
+    fi
+fi
+
 if [ "${RAG_API_SERVICE_TOKEN:-}" = "replace-with-internal-service-token" ]; then
     echo "ERROR: RAG_API_SERVICE_TOKEN is still set to the .env.example placeholder." >&2
     echo "       Unset it or supply a real token before starting." >&2
@@ -270,7 +300,7 @@ if [ -z "${RAG_API_SERVICE_TOKEN:-}" ]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 5. Start FastAPI ingestion API (port 8002) and verify health/ready
+# 5. Start FastAPI ingestion API (port 8004) and verify health/ready
 # -----------------------------------------------------------------------------
 CHECK_HOST="$RAG_API_HOST"
 if [ "$CHECK_HOST" = "0.0.0.0" ] || [ "$CHECK_HOST" = "::" ]; then
@@ -344,7 +374,7 @@ else
     echo "[4/5] Starting background ingestion worker..."
     (
         cd "$REPO_ROOT"
-        nohup env -u RAG_API_SERVICE_TOKEN PYTHONUNBUFFERED=1 "$VENV_PYTHON" -m src.rag.ingestion.worker \
+        nohup env -u RAG_API_SERVICE_TOKEN -u RAG_API_INTERNAL_SERVICE_KEY -u INTERNAL_SERVICE_KEY PYTHONUNBUFFERED=1 "$VENV_PYTHON" -m src.rag.ingestion.worker \
             > "$LOG_DIR/worker.log" 2>&1 < /dev/null &
         echo $! > "$PID_DIR/worker.pid"
     )
@@ -387,6 +417,8 @@ else
     echo "  Swagger UI:      disabled in production (use RAG_API_ENV=development for local docs)"
 fi
 echo "  Upload PDF:      POST http://${CHECK_HOST}:${RAG_API_PORT}/v1/ingestion/documents"
+echo "  Retrieve KB:     POST http://${CHECK_HOST}:${RAG_API_PORT}/v1/kb/retrieve"
+echo "  List documents:  GET  http://${CHECK_HOST}:${RAG_API_PORT}/v1/ingestion/documents"
 echo "  Job status:      GET  http://${CHECK_HOST}:${RAG_API_PORT}/v1/ingestion/jobs/{job_id}"
 echo "  Document status: GET  http://${CHECK_HOST}:${RAG_API_PORT}/v1/ingestion/documents/{document_id}"
 echo "  Delete document: DELETE http://${CHECK_HOST}:${RAG_API_PORT}/v1/ingestion/documents/{document_id}"
@@ -394,7 +426,11 @@ echo ""
 echo "Isolated Infrastructure & Auth:"
 echo "  M9 PostgreSQL:   127.0.0.1:${RAG_INGESTION_POSTGRES_PORT}/${RAG_INGESTION_POSTGRES_DB} ($CONTAINER_NAME)"
 echo "  Staging dir:     ${RAG_INGESTION_STAGING_DIR}"
-echo "  API auth token:  ${TOKEN_NOTICE} (secret intentionally not printed)"
+echo "  HMAC auth key:   ${HMAC_KEY_NOTICE} (secret intentionally not printed)"
+if [ -f "$HMAC_KEY_FILE" ]; then
+    echo "  Load HMAC CLI:   export RAG_API_INTERNAL_SERVICE_KEY=\"\$(cat \"$HMAC_KEY_FILE\")\""
+fi
+echo "  Bearer token:    ${TOKEN_NOTICE} (secret intentionally not printed)"
 if [ -f "$TOKEN_FILE" ]; then
     echo "  Load token CLI:  export RAG_API_SERVICE_TOKEN=\"\$(cat \"$TOKEN_FILE\")\""
 fi

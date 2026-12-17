@@ -11,6 +11,8 @@
 - **Target Test Suite:** `tests/test_m9_ingestion.py`
 - **Date:** 2026-12-08
 
+> **Backend & Orchestrator Integration Update Note (`feature/backend-rag-integration`):** While this historical M9 specification originally drafted `RAG_API_PORT=8002`, active integration binds the RAG HTTP API to **`127.0.0.1:8004`** (keeping DB port `5435` / `rag_ingestion_db` separate from M7 port `5434`), protects `/v1/ingestion/*` with HMAC-SHA256 + `hmac_replay_cache`, and serves Orchestrator retrieval at `POST /v1/kb/retrieve` with Bearer `RAG_API_SERVICE_TOKEN` ([docs/design/10-orchestrator-retrieval-api.md](../design/10-orchestrator-retrieval-api.md)).
+
 ---
 
 ## 1. Objective, Scope, and Audit Resolutions

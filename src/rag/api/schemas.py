@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.rag.ingestion.models import DocumentStatusSummary, IngestionJob
 
@@ -44,6 +44,7 @@ class UploadAcceptedResponse(BaseModel):
     job_id: str
     document_id: str
     org_id: str
+    actor_id: Optional[str] = None
     title: str
     access_level: str
     status: str
@@ -58,6 +59,7 @@ class UploadAcceptedResponse(BaseModel):
             job_id=job.id,
             document_id=job.document_id,
             org_id=job.org_id,
+            actor_id=job.actor_id,
             title=job.title,
             access_level=job.access_level,
             status=job.status,
@@ -72,6 +74,7 @@ class JobStatusResponse(BaseModel):
     job_id: str
     org_id: str
     document_id: str
+    actor_id: Optional[str] = None
     title: str
     access_level: str
     original_filename: str
@@ -98,6 +101,7 @@ class JobStatusResponse(BaseModel):
             job_id=job.id,
             org_id=job.org_id,
             document_id=job.document_id,
+            actor_id=job.actor_id,
             title=job.title,
             access_level=job.access_level,
             original_filename=job.original_filename,
@@ -148,6 +152,15 @@ class DocumentStatusResponse(BaseModel):
         )
 
 
+class DocumentListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[DocumentStatusResponse]
+    total: int
+    limit: int
+    offset: int
+
+
 class DocumentDeleteResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -155,3 +168,52 @@ class DocumentDeleteResponse(BaseModel):
     org_id: str
     deleted_chunks: int
     status: Literal["deleted"] = "deleted"
+
+
+class KBRetrieveRequest(BaseModel):
+    """Contract-aligned request payload for Orchestrator `POST /v1/kb/retrieve`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    limit: int = Field(default=5, ge=1, le=50)
+
+    @field_validator("query")
+    @classmethod
+    def _validate_query(cls, value: str) -> str:
+        if not isinstance(value, str):
+            raise ValueError("query must be a string")
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("query must be a non-empty string")
+        if len(cleaned) > 4096:
+            raise ValueError("query exceeds maximum length of 4096 characters")
+        return cleaned
+
+    @field_validator("limit", mode="before")
+    @classmethod
+    def _reject_bool_limit(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("limit must be an integer between 1 and 50, not boolean")
+        return value
+
+
+class KBRetrieveItem(BaseModel):
+    """Shared Team Contract v3.0 §5 retrieval passage shape."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str
+    chunk_index: int = Field(ge=0)
+    title: str = Field(max_length=255)
+    content: str
+    access_level: Literal["public", "internal_staff", "admin_only"]
+    similarity_score: float
+
+
+class KBRetrieveResponse(BaseModel):
+    """Response envelope returned by `POST /v1/kb/retrieve`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    results: list[KBRetrieveItem]

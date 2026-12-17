@@ -243,11 +243,21 @@ class TestStage1StorageIsolation:
 
 
 class TestStage1CallerContextAndModels:
-    """Verify CallerContext UUID v4, RBAC rules, and Stage 1 dataclasses."""
+    """Verify CallerContext canonical UUIDs, RBAC rules, and Stage 1 dataclasses."""
 
-    def test_caller_context_rejects_non_v4_and_invalid_tiers(self) -> None:
-        with pytest.raises(IngestionValidationError, match="expected version 4"):
-            CallerContext(org_id=ORG_A_NON_V4, permissions=frozenset({"*"}))
+    def test_caller_context_accepts_canonical_uuids_and_rejects_malformed_or_invalid_tiers(self) -> None:
+        non_v4_ctx = CallerContext(org_id=ORG_A_NON_V4, permissions=frozenset({"*"}))
+        assert non_v4_ctx.org_id == ORG_A_NON_V4
+
+        with pytest.raises(IngestionValidationError, match="exactly 36 characters"):
+            CallerContext(org_id="not-a-uuid", permissions=frozenset({"*"}))
+
+        with pytest.raises(IngestionValidationError, match="malformed UUID"):
+            CallerContext(
+                org_id=ORG_A_V4,
+                actor_id="gggggggg-gggg-gggg-gggg-gggggggggggg",
+                permissions=frozenset({"*"}),
+            )
 
         with pytest.raises(IngestionValidationError, match="permissions"):
             CallerContext(org_id=ORG_A_V4, permissions=frozenset())
@@ -788,9 +798,15 @@ class TestStage2LocalStagingStore:
 
     def test_security_path_traversal_and_size_abort_cleanup(self, tmp_path: Path) -> None:
         store = LocalStagingStore(tmp_path)
-        for bad_id in ("../../etc/passwd", "not-a-uuid", ORG_A_NON_V4):
+        for bad_id in ("../../etc/passwd", "not-a-uuid", "12345"):
             with pytest.raises(IngestionValidationError):
                 store.save_bytes(bad_id, b"%PDF-1.4\n", max_file_bytes=1024)
+
+        non_v4_path, _, _ = store.save_bytes(
+            ORG_A_NON_V4, b"%PDF-1.4\nvalid", max_file_bytes=1024
+        )
+        assert Path(non_v4_path).exists()
+        store.delete(ORG_A_NON_V4)
 
         job_id = str(uuid.uuid4())
         with pytest.raises(IngestionValidationError) as too_big:
@@ -1991,6 +2007,7 @@ class TestStage4LiveJobsAndRecovery:
         with PgVectorStore(INGESTION_DB_CONFIG) as store:
             store.seed_organizations([(ORG_A_V4, "Org A v4", "org-a-v4")])
             repo = IngestionJobRepository(INGESTION_DB_CONFIG, pool=store.pool)
+            repo.ensure_integration_schema()
 
             try:
                 # 1. Enqueue v1 job and verify ZERO held DB row locks after claim_next_job
@@ -2127,6 +2144,7 @@ class TestStage4LiveJobsAndRecovery:
         with PgVectorStore(INGESTION_DB_CONFIG) as store:
             store.seed_organizations([(ORG_A_V4, "Org A v4", "org-a-v4")])
             repo = IngestionJobRepository(INGESTION_DB_CONFIG, pool=store.pool)
+            repo.ensure_integration_schema()
 
             try:
                 # Seed baseline Version 1 chunk in index
@@ -2279,6 +2297,7 @@ class TestStage4LiveJobsAndRecovery:
                 ]
             )
             repo = IngestionJobRepository(INGESTION_DB_CONFIG, pool=store.pool)
+            repo.ensure_integration_schema()
 
             try:
                 # 1. Unknown org_id UUID v4 -> JobNotFoundError (FK violation mapped cleanly)
@@ -2433,6 +2452,7 @@ class TestStage4LiveJobsAndRecovery:
                 embedding_client=client,
                 worker_id="worker-real-e2e",
             )
+            worker.repo.ensure_integration_schema()
             try:
                 raw_bytes = sample_pdf.read_bytes()
                 p_str, sha_hex, size_bytes = staging.save_bytes(
@@ -2489,8 +2509,13 @@ class TestStage4LiveJobsAndRecovery:
 # Stage 5 Tests: FastAPI Ingestion API, Auth/RBAC & Live E2E Pipeline
 # =============================================================================
 
+import hashlib  # noqa: E402
+import time  # noqa: E402
+from fastapi import Depends, FastAPI, Request  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from src.rag.api import ApiSettings, create_app  # noqa: E402
+from src.rag.api.auth import build_hmac_signature, verify_service_auth  # noqa: E402
+from src.rag.api.errors import register_exception_handlers  # noqa: E402
 from src.rag.ingestion.exceptions import (  # noqa: E402
     IngestionConfigError,
     IngestionValidationError,
@@ -2498,46 +2523,103 @@ from src.rag.ingestion.exceptions import (  # noqa: E402
     JobNotFoundError,
 )
 from src.rag.ingestion.models import (  # noqa: E402
+    DEFAULT_MAX_FILE_BYTES,
     DocumentStatusSummary,
     IngestionJob,
 )
 
+ACTOR_A_UUID = "0195a8c0-1111-7222-8333-444455556666"
+NON_V4_CANONICAL_UUID = "12345678-1234-1234-1234-123456789012"
 
-def _api_headers(
+
+def _signed_request(
+    client: TestClient,
+    method: str,
+    url: str,
     *,
-    token: Optional[str] = "stage5-test-secret",
+    hmac_key: Optional[str] = "stage5-hmac-secret",
+    service_id: Optional[str] = "agentic-backend",
+    timestamp: Optional[int] = None,
+    request_id: Optional[str] = "__AUTO__",
     org_id: Optional[str] = ORG_A_V4,
+    actor_id: Optional[str] = ACTOR_A_UUID,
     permissions: Optional[str] = "*",
-    authorized_tiers: Optional[str] = None,
+    authorized_tiers: Optional[str] = "public,internal_staff,admin_only",
     idempotency_key: Optional[str] = None,
-    use_bearer: bool = True,
-) -> dict[str, str]:
+    signature_override: Optional[str] = None,
+    data: Optional[dict[str, Any]] = None,
+    files: Optional[dict[str, Any]] = None,
+    extra_headers: Optional[dict[str, str]] = None,
+) -> Any:
     headers: dict[str, str] = {}
-    if token is not None:
-        if use_bearer:
-            headers["Authorization"] = f"Bearer {token}"
-        else:
-            headers["X-Internal-Service-Token"] = token
     if org_id is not None:
         headers["X-Org-ID"] = org_id
+    if actor_id is not None:
+        headers["X-Actor-ID"] = actor_id
     if permissions is not None:
-        headers["X-Caller-Permissions"] = permissions
+        headers["X-Permissions"] = permissions
     if authorized_tiers is not None:
         headers["X-Authorized-Tiers"] = authorized_tiers
     if idempotency_key is not None:
         headers["Idempotency-Key"] = idempotency_key
-    return headers
+    if extra_headers:
+        headers.update(extra_headers)
+
+    req = client.build_request(method, url, headers=headers, data=data, files=files)
+    raw_body = req.read()
+    body_sha256 = hashlib.sha256(raw_body).hexdigest()
+    req_ts = int(time.time()) if timestamp is None else int(timestamp)
+    resolved_req_id = str(uuid.uuid4()) if request_id == "__AUTO__" else request_id
+    if service_id is not None:
+        req.headers["X-Service-Id"] = service_id
+    req.headers["X-Timestamp"] = str(req_ts)
+    if resolved_req_id is not None:
+        req.headers["X-Request-ID"] = resolved_req_id
+    if signature_override is not None:
+        req.headers["X-Service-Signature"] = signature_override
+    elif hmac_key is not None and service_id is not None and resolved_req_id is not None:
+        req.headers["X-Service-Signature"] = build_hmac_signature(
+            service_id=service_id,
+            timestamp=req_ts,
+            request_id=resolved_req_id,
+            method=method.upper(),
+            path=req.url.path,
+            body_sha256=body_sha256,
+            secret=hmac_key,
+        )
+    return client.send(req)
 
 
 class _FakeApiRepo:
-    """In-memory mock repository for offline Stage 5 FastAPI tests."""
+    """In-memory mock repository and HMAC replay store for offline API tests."""
 
     def __init__(self) -> None:
         self.jobs: dict[str, IngestionJob] = {}
         self.docs: dict[str, DocumentStatusSummary] = {}
         self.deleted_counts: dict[str, int] = {}
+        self.replay_cache: dict[tuple[str, str], float] = {}
         self.raise_on_create: Optional[Exception] = None
         self.raise_on_delete: Optional[Exception] = None
+        self.raise_on_replay_check: Optional[Exception] = None
+
+    def claim_hmac_request(
+        self,
+        *,
+        service_id: str,
+        request_id: str,
+        ttl_seconds: int = 120,
+    ) -> bool:
+        if self.raise_on_replay_check is not None:
+            raise self.raise_on_replay_check
+        now = time.time()
+        expired = [k for k, exp in self.replay_cache.items() if exp <= now]
+        for k in expired:
+            del self.replay_cache[k]
+        key = (service_id, request_id)
+        if key in self.replay_cache:
+            return False
+        self.replay_cache[key] = now + float(ttl_seconds)
+        return True
 
     def create_job(
         self,
@@ -2552,6 +2634,7 @@ class _FakeApiRepo:
         file_size_bytes: int,
         staging_path: str,
         replace_existing: bool = False,
+        actor_id: Optional[str] = None,
         category: Optional[str] = None,
         source: Optional[str] = None,
         idempotency_key: Optional[str] = None,
@@ -2572,10 +2655,16 @@ class _FakeApiRepo:
                         raise JobConflictError("Idempotency-Key payload mismatch.")
                     return existing, False
 
+        resolved_actor_id = (
+            actor_id
+            if actor_id is not None
+            else (caller.actor_id if caller is not None else None)
+        )
         job = IngestionJob(
             id=job_id,
             org_id=org_id,
             document_id=document_id,
+            actor_id=resolved_actor_id,
             title=title,
             access_level=access_level,
             original_filename=original_filename,
@@ -2606,6 +2695,52 @@ class _FakeApiRepo:
             return None
         return summary
 
+    def list_documents(
+        self,
+        org_id: str,
+        *,
+        authorized_tiers: Sequence[str],
+        access_level: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[DocumentStatusSummary], int]:
+        allowed = set(authorized_tiers)
+        merged: dict[str, DocumentStatusSummary] = {}
+        for summary in self.docs.values():
+            if summary.org_id == org_id:
+                merged[summary.document_id] = summary
+        for job in self.jobs.values():
+            if job.org_id != org_id:
+                continue
+            existing = merged.get(job.document_id)
+            if existing is None:
+                merged[job.document_id] = DocumentStatusSummary(
+                    document_id=job.document_id,
+                    org_id=org_id,
+                    exists_in_index=False,
+                    active_chunk_count=0,
+                    title=job.title,
+                    access_level=job.access_level,
+                    latest_job=job,
+                )
+
+        filtered: list[DocumentStatusSummary] = []
+        for item in merged.values():
+            if item.access_level is not None and item.access_level not in allowed:
+                continue
+            if item.latest_job is not None and item.latest_job.access_level not in allowed:
+                continue
+            if access_level is not None and item.access_level != access_level:
+                continue
+            if status is not None and (item.latest_job is None or item.latest_job.status != status):
+                continue
+            filtered.append(item)
+
+        filtered.sort(key=lambda d: d.document_id)
+        total = len(filtered)
+        return filtered[offset : offset + limit], total
+
     def delete_document_with_guard(
         self, document_id: str, org_id: str, *, caller: Any = None
     ) -> int:
@@ -2617,36 +2752,42 @@ class _FakeApiRepo:
 
 
 class TestStage5ApiOffline:
-    """Offline FastAPI validation, auth/RBAC, size limits, and health probe tests."""
+    """Offline FastAPI validation, HMAC auth/RBAC, size limits, and listing tests."""
 
-    def test_api_settings_fail_closed_in_production_and_mask_token(self) -> None:
+    def test_api_settings_fail_closed_in_production_and_mask_secrets(self) -> None:
         with pytest.raises(IngestionConfigError):
-            ApiSettings(env="production", auth_required=False, service_token="abc")
+            ApiSettings(env="production", auth_required=False, internal_service_key="abc")
         with pytest.raises(IngestionConfigError):
-            ApiSettings(env="production", auth_required=True, service_token=None)
+            ApiSettings(env="production", auth_required=True, service_token=None, internal_service_key=None)
         with pytest.raises(IngestionConfigError):
-            ApiSettings(env="production", auth_required=True, service_token="   ")
+            ApiSettings(env="production", auth_required=True, service_token="   ", internal_service_key="   ")
         with pytest.raises(IngestionConfigError):
-            ApiSettings(env="prod", auth_required=False, service_token="abc")
+            ApiSettings(env="prod", auth_required=False, internal_service_key="abc")
         with pytest.raises(IngestionConfigError):
-            ApiSettings(env="staging", auth_required=True, service_token="abc")
+            ApiSettings(env="staging", auth_required=True, internal_service_key="abc")
         with pytest.raises(IngestionConfigError):
             ApiSettings(
                 env="production",
                 auth_required=True,
-                service_token="abc",
+                internal_service_key="abc",
                 log_level="TRACE",
             )
 
-        dev = ApiSettings(env="development", auth_required=False, service_token=None)
+        dev = ApiSettings(env="development", auth_required=False, service_token=None, internal_service_key=None)
         assert dev.auth_required is False
         assert dev.env == "development"
+        assert dev.port == 8004
 
         prod = ApiSettings(
-            env="production", auth_required=True, service_token="super-secret-token"
+            env="production",
+            auth_required=True,
+            service_token="super-secret-token",
+            internal_service_key="super-secret-hmac-key",
         )
         assert "super-secret-token" not in str(prod)
         assert "super-secret-token" not in repr(prod)
+        assert "super-secret-hmac-key" not in str(prod)
+        assert "super-secret-hmac-key" not in repr(prod)
         assert "***" in str(prod)
 
     def test_health_live_and_ready_states(self, tmp_path: Path) -> None:
@@ -2730,12 +2871,15 @@ class TestStage5ApiOffline:
         finally:
             staging.check_writable = original_check  # type: ignore[method-assign]
 
-    def test_auth_401_and_422_header_matrix(self, tmp_path: Path) -> None:
+    def test_auth_401_403_422_and_replay_header_matrix(self, tmp_path: Path) -> None:
         staging = LocalStagingStore(tmp_path / "staging")
         fake_repo = _FakeApiRepo()
+        hmac_secret = "stage5-hmac-secret"
         app = create_app(
             settings=ApiSettings(
-                env="production", auth_required=True, service_token="stage5-test-secret"
+                env="production",
+                auth_required=True,
+                internal_service_key=hmac_secret,
             ),
             ingestion_config=IngestionConfig(staging_dir=str(staging.root)),
             repo=fake_repo,
@@ -2745,112 +2889,322 @@ class TestStage5ApiOffline:
         )
         client = TestClient(app)
         job_id = str(uuid.uuid4())
+        now_ts = int(time.time())
 
-        # Missing / bad / conflicting / malformed service tokens -> 401 with details=None
+        # Missing HMAC headers -> 401 with details=None
         r_unauth = client.get(f"/v1/ingestion/jobs/{job_id}")
         assert r_unauth.status_code == 401
         assert r_unauth.json()["error"]["code"] == "UNAUTHORIZED"
         assert r_unauth.json()["error"]["details"] is None
 
+        # Unknown service ID -> 401
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=_api_headers(token="wrong-token"),
+                hmac_key=hmac_secret,
+                service_id="unknown-caller",
             ).status_code
             == 401
         )
-        # Conflicting dual auth headers -> 401
-        conflicting_headers = _api_headers(token="stage5-test-secret", use_bearer=True)
-        conflicting_headers["X-Internal-Service-Token"] = "different-secret"
+        # Wrong HMAC secret -> 401
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=conflicting_headers,
+                hmac_key="wrong-secret",
             ).status_code
             == 401
         )
-        # Malformed Authorization scheme -> 401
-        malformed_headers = _api_headers(token=None)
-        malformed_headers["Authorization"] = "Basic dXNlcjpwYXNz"
+        # Expired past timestamp (> 60s) & future skew (> 60s) -> 401
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=malformed_headers,
+                hmac_key=hmac_secret,
+                timestamp=now_ts - 65,
             ).status_code
             == 401
         )
-        # Empty Bearer token -> 401
-        empty_bearer_headers = _api_headers(token=None)
-        empty_bearer_headers["Authorization"] = "Bearer   "
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=empty_bearer_headers,
+                hmac_key=hmac_secret,
+                timestamp=now_ts + 65,
             ).status_code
             == 401
         )
-        # Matching dual headers succeed cleanly (404 for unknown job)
-        matching_dual = _api_headers(token="stage5-test-secret", use_bearer=True)
-        matching_dual["X-Internal-Service-Token"] = "stage5-test-secret"
-        r_missing_job = client.get(
+
+        # Missing, uppercase, non-v4, or malformed X-Request-ID -> 401
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                request_id=None,
+            ).status_code
+            == 401
+        )
+        for bad_req_id in (
+            str(uuid.uuid4()).upper(),
+            NON_V4_CANONICAL_UUID,
+            "not-a-uuid",
+        ):
+            bad_sig = build_hmac_signature(
+                service_id="agentic-backend",
+                timestamp=now_ts,
+                request_id=bad_req_id,
+                method="GET",
+                path=f"/v1/ingestion/jobs/{job_id}",
+                body_sha256=hashlib.sha256(b"").hexdigest(),
+                secret=hmac_secret,
+            )
+            assert (
+                _signed_request(
+                    client,
+                    "GET",
+                    f"/v1/ingestion/jobs/{job_id}",
+                    timestamp=now_ts,
+                    request_id=bad_req_id,
+                    signature_override=bad_sig,
+                ).status_code
+                == 401
+            )
+
+        # Repeated identical GET at the exact same timestamp succeeds with distinct request IDs;
+        # reusing the same (service_id, request_id) is rejected -> 401
+        req_id_1 = str(uuid.uuid4())
+        req_id_2 = str(uuid.uuid4())
+        valid_sig_1 = build_hmac_signature(
+            service_id="agentic-backend",
+            timestamp=now_ts,
+            request_id=req_id_1,
+            method="GET",
+            path=f"/v1/ingestion/jobs/{job_id}",
+            body_sha256=hashlib.sha256(b"").hexdigest(),
+            secret=hmac_secret,
+        )
+        r_ok_missing = _signed_request(
+            client,
+            "GET",
             f"/v1/ingestion/jobs/{job_id}",
-            headers=matching_dual,
+            timestamp=now_ts,
+            request_id=req_id_1,
+            signature_override=valid_sig_1,
         )
-        assert r_missing_job.status_code == 404
-        assert r_missing_job.json()["error"]["details"] is None
-        # Missing X-Org-ID -> 401
+        assert r_ok_missing.status_code == 404
+        assert r_ok_missing.json()["error"]["details"] is None
+
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=_api_headers(org_id=None),
-            ).status_code
-            == 401
-        )
-        # X-Internal-Service-Token header alternative works (404 for unknown job)
-        assert (
-            client.get(
-                f"/v1/ingestion/jobs/{job_id}",
-                headers=_api_headers(use_bearer=False),
+                hmac_key=hmac_secret,
+                timestamp=now_ts,
+                request_id=req_id_2,
             ).status_code
             == 404
         )
-        # Invalid X-Org-ID UUID / non-v4 -> 422
-        assert (
-            client.get(
+
+        r_replay = _signed_request(
+            client,
+            "GET",
+            f"/v1/ingestion/jobs/{job_id}",
+            timestamp=now_ts,
+            request_id=req_id_1,
+            signature_override=valid_sig_1,
+        )
+        assert r_replay.status_code == 401
+
+        # Replay DB unavailable -> 503 fail-closed
+        fake_repo.raise_on_replay_check = RuntimeError("pg connection refused")
+        try:
+            r_503 = _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=_api_headers(org_id="not-a-uuid"),
-            ).status_code
-            == 422
-        )
+                hmac_key=hmac_secret,
+            )
+            assert r_503.status_code == 503
+            assert r_503.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+        finally:
+            fake_repo.raise_on_replay_check = None
+
+        app.state.replay_store = None
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=_api_headers(org_id="12345678-1234-1234-1234-123456789012"),
+                hmac_key=hmac_secret,
             ).status_code
-            == 422
+            == 503
         )
-        # Invalid path UUIDs -> 422
-        assert (
-            client.get("/v1/ingestion/jobs/bad-id", headers=_api_headers()).status_code
-            == 422
+        app.state.replay_store = fake_repo
+
+        # Modified body after signing -> 401
+        valid_pdf = _build_synthetic_pdf(
+            [_draw_text_line(72, 100, "Signed Body", bold=True)]
         )
-        assert (
-            client.get(
-                "/v1/ingestion/documents/bad-id", headers=_api_headers()
-            ).status_code
-            == 422
+        signed_req = client.build_request(
+            "POST",
+            "/v1/ingestion/documents",
+            headers={
+                "X-Org-ID": ORG_A_V4,
+                "X-Actor-ID": ACTOR_A_UUID,
+                "X-Permissions": "*",
+                "X-Authorized-Tiers": "public,internal_staff,admin_only",
+            },
+            data={"title": "Original Title", "access_level": "public"},
+            files={"file": ("doc.pdf", valid_pdf, "application/pdf")},
         )
-        assert (
-            client.delete(
-                "/v1/ingestion/documents/bad-id", headers=_api_headers()
-            ).status_code
-            == 422
+        orig_sha = hashlib.sha256(signed_req.read()).hexdigest()
+        req_ts = int(time.time())
+        body_req_id = str(uuid.uuid4())
+        body_sig = build_hmac_signature(
+            service_id="agentic-backend",
+            timestamp=req_ts,
+            request_id=body_req_id,
+            method="POST",
+            path="/v1/ingestion/documents",
+            body_sha256=orig_sha,
+            secret=hmac_secret,
         )
-        # Invalid X-Authorized-Tiers -> 422
+        tampered_req = client.build_request(
+            "POST",
+            "/v1/ingestion/documents",
+            headers={
+                "X-Service-Id": "agentic-backend",
+                "X-Timestamp": str(req_ts),
+                "X-Request-ID": body_req_id,
+                "X-Service-Signature": body_sig,
+                "X-Org-ID": ORG_A_V4,
+                "X-Actor-ID": ACTOR_A_UUID,
+                "X-Permissions": "*",
+                "X-Authorized-Tiers": "public,internal_staff,admin_only",
+            },
+            data={"title": "Tampered Title", "access_level": "public"},
+            files={"file": ("doc.pdf", valid_pdf, "application/pdf")},
+        )
+        assert client.send(tampered_req).status_code == 401
+
+        # Missing X-Org-ID or X-Actor-ID -> 401; missing X-Authorized-Tiers -> 403
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{job_id}",
-                headers=_api_headers(authorized_tiers="public,superuser"),
+                hmac_key=hmac_secret,
+                org_id=None,
+            ).status_code
+            == 401
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                actor_id=None,
+            ).status_code
+            == 401
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                authorized_tiers=None,
+            ).status_code
+            == 403
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                permissions="kb.read:public,unknown.scope",
+            ).status_code
+            == 403
+        )
+
+        # Canonical non-v4 UUID accepted for X-Org-ID, X-Actor-ID, and path IDs (404 when absent)
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{NON_V4_CANONICAL_UUID}",
+                hmac_key=hmac_secret,
+                org_id=NON_V4_CANONICAL_UUID,
+                actor_id=NON_V4_CANONICAL_UUID,
+            ).status_code
+            == 404
+        )
+
+        # Malformed UUIDs -> 422
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                org_id="not-a-uuid",
+            ).status_code
+            == 422
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                actor_id="not-a-uuid",
+            ).status_code
+            == 422
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                "/v1/ingestion/jobs/bad-id",
+                hmac_key=hmac_secret,
+            ).status_code
+            == 422
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                "/v1/ingestion/documents/bad-id",
+                hmac_key=hmac_secret,
+            ).status_code
+            == 422
+        )
+        assert (
+            _signed_request(
+                client,
+                "DELETE",
+                "/v1/ingestion/documents/bad-id",
+                hmac_key=hmac_secret,
+            ).status_code
+            == 422
+        )
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                f"/v1/ingestion/jobs/{job_id}",
+                hmac_key=hmac_secret,
+                authorized_tiers="public,superuser",
             ).status_code
             == 422
         )
@@ -2863,7 +3217,9 @@ class TestStage5ApiOffline:
         cfg = IngestionConfig(staging_dir=str(staging.root), max_file_bytes=100_000)
         app = create_app(
             settings=ApiSettings(
-                env="production", auth_required=True, service_token="stage5-test-secret"
+                env="production",
+                auth_required=True,
+                internal_service_key="stage5-hmac-secret",
             ),
             ingestion_config=cfg,
             repo=fake_repo,
@@ -2881,9 +3237,10 @@ class TestStage5ApiOffline:
         )
 
         # 0-byte file -> 422, no staged files
-        r_empty = client.post(
+        r_empty = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "Empty", "access_level": "public"},
             files={"file": ("empty.pdf", b"", "application/pdf")},
         )
@@ -2891,9 +3248,10 @@ class TestStage5ApiOffline:
         assert list(staging.root.iterdir()) == []
 
         # Magic-byte spoof -> 422, no staged files
-        r_spoof = client.post(
+        r_spoof = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "Spoof", "access_level": "public"},
             files={"file": ("evil.pdf", b"<html>not a pdf</html>", "application/pdf")},
         )
@@ -2901,62 +3259,88 @@ class TestStage5ApiOffline:
         assert list(staging.root.iterdir()) == []
 
         # Unsupported Content-Type -> 422
-        r_mime = client.post(
+        r_mime = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "Text", "access_level": "public"},
             files={"file": ("doc.pdf", valid_pdf, "text/plain")},
         )
         assert r_mime.status_code == 422
 
         # Non-.pdf filename -> 422
-        r_ext = client.post(
+        r_ext = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "WrongExt", "access_level": "public"},
             files={"file": ("doc.txt", valid_pdf, "application/pdf")},
         )
         assert r_ext.status_code == 422
 
-        # Invalid document_id and invalid Idempotency-Key -> 422
+        # Canonical non-v4 document_id -> 202 (accepted) while malformed -> 422
+        r_non_v4_doc = _signed_request(
+            client,
+            "POST",
+            "/v1/ingestion/documents",
+            data={
+                "title": "NonV4 Doc ID",
+                "access_level": "public",
+                "document_id": NON_V4_CANONICAL_UUID,
+            },
+            files={"file": ("non_v4.pdf", valid_pdf, "application/pdf")},
+        )
+        assert r_non_v4_doc.status_code == 202
+        assert r_non_v4_doc.json()["document_id"] == NON_V4_CANONICAL_UUID
+        assert r_non_v4_doc.json()["actor_id"] == ACTOR_A_UUID
+        assert uuid.UUID(r_non_v4_doc.json()["job_id"]).version == 4
+        staging.delete(r_non_v4_doc.json()["job_id"])
+
         assert (
-            client.post(
+            _signed_request(
+                client,
+                "POST",
                 "/v1/ingestion/documents",
-                headers=_api_headers(),
                 data={
                     "title": "Bad Doc ID",
                     "access_level": "public",
-                    "document_id": "12345678-1234-1234-1234-123456789012",
+                    "document_id": "not-a-uuid",
                 },
                 files={"file": ("doc.pdf", valid_pdf, "application/pdf")},
             ).status_code
             == 422
         )
         assert (
-            client.post(
+            _signed_request(
+                client,
+                "POST",
                 "/v1/ingestion/documents",
-                headers=_api_headers(idempotency_key="bad\x7fkey"),
+                idempotency_key="bad\x7fkey",
                 data={"title": "Bad Idem Key", "access_level": "public"},
                 files={"file": ("doc.pdf", valid_pdf, "application/pdf")},
             ).status_code
             == 422
         )
 
-        # Content-Type with explicit parameter suffix (`application/pdf; charset=binary`) -> 202
-        r_mime_param = client.post(
+        # Content-Type with explicit parameter suffix -> 202 and omitted document_id is v4
+        r_mime_param = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "Mime Param PDF", "access_level": "public"},
             files={"file": ("param.pdf", valid_pdf, "application/pdf; charset=binary")},
         )
         assert r_mime_param.status_code == 202
+        assert uuid.UUID(r_mime_param.json()["document_id"]).version == 4
+        assert uuid.UUID(r_mime_param.json()["job_id"]).version == 4
         staging.delete(r_mime_param.json()["job_id"])
 
-        # Multi-chunk > max_file_bytes (> 64 KiB head + body > 100_000 bytes) -> 413 + no .part leftover
+        # Multi-chunk > max_file_bytes -> 413 (route-level and middleware pre-check) + no .part leftover
         oversized_pdf = b"%PDF-1.4\n" + (b"A" * 120_000)
-        r_big = client.post(
+        r_big = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "Huge PDF", "access_level": "public"},
             files={"file": ("huge.pdf", oversized_pdf, "application/pdf")},
         )
@@ -2964,18 +3348,32 @@ class TestStage5ApiOffline:
         assert r_big.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
         assert list(staging.root.iterdir()) == []
 
+        too_big_middleware = b"%PDF-1.4\n" + (b"A" * 1_200_000)
+        r_mw_413 = _signed_request(
+            client,
+            "POST",
+            "/v1/ingestion/documents",
+            data={"title": "Too Huge PDF", "access_level": "public"},
+            files={"file": ("mw_huge.pdf", too_big_middleware, "application/pdf")},
+        )
+        assert r_mw_413.status_code == 413
+        assert r_mw_413.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
+
         # Windows path traversal + >255 char filename sanitization + octet-stream with .pdf -> 202
         long_stem = "A" * 300
         dirty_name = f"C:\\fakepath\\..\\secret\\{long_stem}.pdf"
-        r_ok = client.post(
+        r_ok = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(idempotency_key="idem-sanitize-1"),
+            idempotency_key="idem-sanitize-1",
             data={"title": "Sanitized Name", "access_level": "public"},
             files={"file": (dirty_name, valid_pdf, "application/octet-stream")},
         )
         assert r_ok.status_code == 202
         payload = r_ok.json()
         stored_job = fake_repo.jobs[payload["job_id"]]
+        assert stored_job.actor_id == ACTOR_A_UUID
         assert len(stored_job.original_filename) <= 255
         assert stored_job.original_filename.endswith(".pdf")
         assert "\\" not in stored_job.original_filename
@@ -2983,9 +3381,11 @@ class TestStage5ApiOffline:
 
         # Idempotency replay cleans duplicate staged file
         before_files = set(p.name for p in staging.root.iterdir())
-        r_replay = client.post(
+        r_replay = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(idempotency_key="idem-sanitize-1"),
+            idempotency_key="idem-sanitize-1",
             data={"title": "Sanitized Name", "access_level": "public"},
             files={"file": ("clean.pdf", valid_pdf, "application/pdf")},
         )
@@ -2994,23 +3394,76 @@ class TestStage5ApiOffline:
         assert r_replay.json()["job_id"] == payload["job_id"]
         assert set(p.name for p in staging.root.iterdir()) == before_files
 
-        # Staging cleaned up when repo.create_job raises error (409 conflict / 404 org)
+        # Staging cleaned up when repo.create_job raises error (409 conflict)
         fake_repo.raise_on_create = JobConflictError("Active job exists.")
-        r_conflict = client.post(
+        r_conflict = _signed_request(
+            client,
+            "POST",
             "/v1/ingestion/documents",
-            headers=_api_headers(),
             data={"title": "Conflict", "access_level": "public"},
             files={"file": ("conflict.pdf", valid_pdf, "application/pdf")},
         )
         assert r_conflict.status_code == 409
         assert set(p.name for p in staging.root.iterdir()) == before_files
 
-    def test_intra_tenant_rbac_matrix_upload_get_and_delete(self, tmp_path: Path) -> None:
+    def test_25mib_default_limit_and_spooled_multipart_streaming(self, tmp_path: Path) -> None:
+        assert DEFAULT_MAX_FILE_BYTES == 25 * 1024 * 1024
+        staging = LocalStagingStore(tmp_path / "staging")
+        fake_repo = _FakeApiRepo()
+        cfg = IngestionConfig(staging_dir=str(staging.root))
+        assert cfg.max_file_bytes == 26_214_400
+
+        app = create_app(
+            settings=ApiSettings(
+                env="production",
+                auth_required=True,
+                internal_service_key="stage5-hmac-secret",
+                max_multipart_overhead_bytes=64 * 1024,
+            ),
+            ingestion_config=cfg,
+            repo=fake_repo,
+            staging_store=staging,
+            db_health_check=lambda: True,
+            manage_lifecycle=False,
+        )
+        client = TestClient(app)
+
+        # > 1 MiB spooled disk rollover succeeds with valid HMAC signature
+        medium_pdf = b"%PDF-1.4\n" + (b"X" * 1_500_000) + b"\n%%EOF"
+        r_med = _signed_request(
+            client,
+            "POST",
+            "/v1/ingestion/documents",
+            data={"title": "Spooled 1.5MB PDF", "access_level": "public"},
+            files={"file": ("spooled.pdf", medium_pdf, "application/pdf")},
+        )
+        assert r_med.status_code == 202
+        staging.delete(r_med.json()["job_id"])
+
+        # Oversized 25 MiB + 1 byte rejected with 413 cleanly
+        r_over_content_length = _signed_request(
+            client,
+            "POST",
+            "/v1/ingestion/documents",
+            data={"title": "Exact 25MiB + 1", "access_level": "public"},
+            files={
+                "file": (
+                    "too_large.pdf",
+                    b"%PDF-1.4\n" + b"Z" * (DEFAULT_MAX_FILE_BYTES - 8),
+                    "application/pdf",
+                )
+            },
+        )
+        assert r_over_content_length.status_code == 413
+
+    def test_intra_tenant_rbac_matrix_upload_get_list_and_delete(self, tmp_path: Path) -> None:
         staging = LocalStagingStore(tmp_path / "staging")
         fake_repo = _FakeApiRepo()
         app = create_app(
             settings=ApiSettings(
-                env="production", auth_required=True, service_token="stage5-test-secret"
+                env="production",
+                auth_required=True,
+                internal_service_key="stage5-hmac-secret",
             ),
             ingestion_config=IngestionConfig(staging_dir=str(staging.root)),
             repo=fake_repo,
@@ -3026,12 +3479,40 @@ class TestStage5ApiOffline:
             ]
         )
 
+        pub_doc_id = str(uuid.uuid4())
+        staff_doc_id = str(uuid.uuid4())
         admin_job_id = str(uuid.uuid4())
         admin_doc_id = str(uuid.uuid4())
+        pub_job = IngestionJob(
+            id=str(uuid.uuid4()),
+            org_id=ORG_A_V4,
+            document_id=pub_doc_id,
+            actor_id=ACTOR_A_UUID,
+            title="Public FAQ",
+            access_level="public",
+            original_filename="faq.pdf",
+            file_sha256="a" * 64,
+            file_size_bytes=512,
+            status="completed",
+            chunk_count=2,
+        )
+        staff_job = IngestionJob(
+            id=str(uuid.uuid4()),
+            org_id=ORG_A_V4,
+            document_id=staff_doc_id,
+            actor_id=ACTOR_A_UUID,
+            title="Agent Playbook",
+            access_level="internal_staff",
+            original_filename="playbook.pdf",
+            file_sha256="b" * 64,
+            file_size_bytes=512,
+            status="queued",
+        )
         admin_job = IngestionJob(
             id=admin_job_id,
             org_id=ORG_A_V4,
             document_id=admin_doc_id,
+            actor_id=ACTOR_A_UUID,
             title="Admin Runbook",
             access_level="admin_only",
             original_filename="admin.pdf",
@@ -3040,7 +3521,27 @@ class TestStage5ApiOffline:
             status="completed",
             chunk_count=3,
         )
+        fake_repo.jobs[pub_job.id] = pub_job
+        fake_repo.jobs[staff_job.id] = staff_job
         fake_repo.jobs[admin_job_id] = admin_job
+        fake_repo.docs[pub_doc_id] = DocumentStatusSummary(
+            document_id=pub_doc_id,
+            org_id=ORG_A_V4,
+            exists_in_index=True,
+            active_chunk_count=2,
+            title="Public FAQ",
+            access_level="public",
+            latest_job=pub_job,
+        )
+        fake_repo.docs[staff_doc_id] = DocumentStatusSummary(
+            document_id=staff_doc_id,
+            org_id=ORG_A_V4,
+            exists_in_index=False,
+            active_chunk_count=0,
+            title="Agent Playbook",
+            access_level="internal_staff",
+            latest_job=staff_job,
+        )
         fake_repo.docs[admin_doc_id] = DocumentStatusSummary(
             document_id=admin_doc_id,
             org_id=ORG_A_V4,
@@ -3051,37 +3552,31 @@ class TestStage5ApiOffline:
             latest_job=admin_job,
         )
 
-        # Missing or unrecognized X-Caller-Permissions -> 403
+        # Missing or unrecognized X-Permissions -> 403
         assert (
-            client.get(
-                f"/v1/ingestion/jobs/{admin_job_id}",
-                headers=_api_headers(permissions=None),
+            _signed_request(
+                client, "GET", f"/v1/ingestion/jobs/{admin_job_id}", permissions=None
             ).status_code
             == 403
         )
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{admin_job_id}",
-                headers=_api_headers(permissions="unknown.scope"),
+                permissions="unknown.scope",
             ).status_code
             == 403
         )
 
-        # kb.write:public uploading internal_staff -> 403
+        # Canonical kb.write allows uploading public/staff, narrowed by X-Authorized-Tiers
         assert (
-            client.post(
+            _signed_request(
+                client,
+                "POST",
                 "/v1/ingestion/documents",
-                headers=_api_headers(permissions="kb.write:public"),
-                data={"title": "Staff Guide", "access_level": "internal_staff"},
-                files={"file": ("staff.pdf", valid_pdf, "application/pdf")},
-            ).status_code
-            == 403
-        )
-        # X-Authorized-Tiers narrows wildcard/kb.write -> 403
-        assert (
-            client.post(
-                "/v1/ingestion/documents",
-                headers=_api_headers(permissions="kb.write", authorized_tiers="public"),
+                permissions="kb.write",
+                authorized_tiers="public",
                 data={"title": "Staff Guide", "access_level": "internal_staff"},
                 files={"file": ("staff.pdf", valid_pdf, "application/pdf")},
             ).status_code
@@ -3089,58 +3584,169 @@ class TestStage5ApiOffline:
         )
         assert list(staging.root.iterdir()) == []
 
+        r_canonical_write = _signed_request(
+            client,
+            "POST",
+            "/v1/ingestion/documents",
+            permissions="kb.write",
+            authorized_tiers="public,internal_staff",
+            data={"title": "Staff Guide", "access_level": "internal_staff"},
+            files={"file": ("staff.pdf", valid_pdf, "application/pdf")},
+        )
+        assert r_canonical_write.status_code == 202
+        staging.delete(r_canonical_write.json()["job_id"])
+        del fake_repo.jobs[r_canonical_write.json()["job_id"]]
+
+        # GET /v1/ingestion/documents respects tier filtering, explicit filter auth, pagination & query exclusion
+        r_list_pub = _signed_request(
+            client,
+            "GET",
+            "/v1/ingestion/documents?limit=10&offset=0",
+            permissions="kb.read:public",
+        )
+        assert r_list_pub.status_code == 200
+        pub_ids = {item["document_id"] for item in r_list_pub.json()["items"]}
+        assert pub_ids == {pub_doc_id}
+        assert r_list_pub.json()["total"] == 1
+
+        assert (
+            _signed_request(
+                client,
+                "GET",
+                "/v1/ingestion/documents?access_level=admin_only",
+                permissions="kb.read:public",
+            ).status_code
+            == 403
+        )
+        r_list_status = _signed_request(
+            client,
+            "GET",
+            "/v1/ingestion/documents?status=completed&limit=1&offset=1",
+            permissions="kb.read:public,kb.read:internal_staff,kb.read:admin_only",
+        )
+        assert r_list_status.status_code == 200
+        assert r_list_status.json()["total"] == 2
+        assert len(r_list_status.json()["items"]) == 1
+
+        r_list_org_b = _signed_request(
+            client,
+            "GET",
+            "/v1/ingestion/documents",
+            org_id=ORG_B_V4,
+            permissions="*",
+        )
+        assert r_list_org_b.status_code == 200
+        assert r_list_org_b.json()["items"] == []
+        assert r_list_org_b.json()["total"] == 0
+
         # kb.read:public reading admin_only job or doc -> 403
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{admin_job_id}",
-                headers=_api_headers(permissions="kb.read:public"),
+                permissions="kb.read:public",
             ).status_code
             == 403
         )
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/documents/{admin_doc_id}",
-                headers=_api_headers(permissions="kb.read:public"),
+                permissions="kb.read:public",
             ).status_code
             == 403
         )
-        # kb.read:admin_only succeeds (200)
         assert (
-            client.get(
+            _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{admin_job_id}",
-                headers=_api_headers(permissions="kb.read:admin_only"),
+                permissions="kb.read:admin_only",
             ).status_code
             == 200
         )
 
         # kb.read:public calling DELETE -> 403
         assert (
-            client.delete(
+            _signed_request(
+                client,
+                "DELETE",
                 f"/v1/ingestion/documents/{admin_doc_id}",
-                headers=_api_headers(permissions="kb.read:public"),
+                permissions="kb.read:public",
             ).status_code
             == 403
         )
 
-        # Repo reporting FORBIDDEN on delete -> 403; 0 rows deleted -> 404
         fake_repo.raise_on_delete = IngestionValidationError(
             "Tier forbidden", error_code="FORBIDDEN"
         )
         assert (
-            client.delete(
+            _signed_request(
+                client,
+                "DELETE",
                 f"/v1/ingestion/documents/{admin_doc_id}",
-                headers=_api_headers(permissions="kb.delete"),
+                permissions="kb.delete",
             ).status_code
             == 403
         )
         fake_repo.raise_on_delete = None
         assert (
-            client.delete(
+            _signed_request(
+                client,
+                "DELETE",
                 f"/v1/ingestion/documents/{admin_doc_id}",
-                headers=_api_headers(permissions="kb.delete"),
+                permissions="kb.delete",
             ).status_code
             == 404
         )
+
+    def test_bearer_service_auth_compatibility_preserved(self) -> None:
+        app = FastAPI()
+        register_exception_handlers(app)
+        app.state.settings = ApiSettings(
+            env="production",
+            auth_required=True,
+            service_token="orchestrator-bearer-secret",
+            internal_service_key="hmac-secret",
+        )
+
+        @app.get("/v1/kb/retrieve", dependencies=[Depends(verify_service_auth)])
+        def mock_retrieve(request: Request) -> dict[str, bool]:
+            del request
+            return {"ok": True}
+
+        client = TestClient(app)
+        assert client.get("/v1/kb/retrieve").status_code == 401
+        assert (
+            client.get(
+                "/v1/kb/retrieve",
+                headers={"Authorization": "Bearer wrong-secret"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.get(
+                "/v1/kb/retrieve",
+                headers={
+                    "Authorization": "Bearer orchestrator-bearer-secret",
+                    "X-Internal-Service-Token": "mismatch",
+                },
+            ).status_code
+            == 401
+        )
+        r_ok_bearer = client.get(
+            "/v1/kb/retrieve",
+            headers={"Authorization": "Bearer orchestrator-bearer-secret"},
+        )
+        assert r_ok_bearer.status_code == 200
+        assert r_ok_bearer.json() == {"ok": True}
+        r_ok_hdr = client.get(
+            "/v1/kb/retrieve",
+            headers={"X-Internal-Service-Token": "orchestrator-bearer-secret"},
+        )
+        assert r_ok_hdr.status_code == 200
 
     def test_swagger_docs_dev_only_with_auth_and_tenant_enforced(
         self, tmp_path: Path
@@ -3150,14 +3756,13 @@ class TestStage5ApiOffline:
         prod_repo = _FakeApiRepo()
         dev_repo = _FakeApiRepo()
 
-        # Default auth_required=True applies even in development
         with pytest.raises(IngestionConfigError):
-            ApiSettings(env="development", service_token=None)
+            ApiSettings(env="development", service_token=None, internal_service_key=None)
 
-        prod_secret = "prod-only-secret-value"
+        prod_secret = "prod-only-hmac-secret"
         prod_app = create_app(
             settings=ApiSettings(
-                env="production", auth_required=True, service_token=prod_secret
+                env="production", auth_required=True, internal_service_key=prod_secret
             ),
             ingestion_config=IngestionConfig(staging_dir=str(prod_staging.root)),
             repo=prod_repo,
@@ -3170,8 +3775,8 @@ class TestStage5ApiOffline:
         assert prod_client.get("/redoc").status_code == 404
         assert prod_client.get("/openapi.json").status_code == 404
 
-        dev_secret = "dev-strict-secret-value"
-        dev_settings = ApiSettings(env="development", service_token=dev_secret)
+        dev_secret = "dev-strict-hmac-secret"
+        dev_settings = ApiSettings(env="development", internal_service_key=dev_secret)
         assert dev_settings.auth_required is True
         dev_app = create_app(
             settings=dev_settings,
@@ -3183,11 +3788,9 @@ class TestStage5ApiOffline:
         )
         dev_client = TestClient(dev_app)
 
-        # Docs, ReDoc, and OpenAPI schema exposed cleanly in development
         r_docs = dev_client.get("/docs")
         assert r_docs.status_code == 200
         assert "Swagger UI" in r_docs.text or "swagger-ui" in r_docs.text
-
         assert dev_client.get("/redoc").status_code == 200
 
         r_openapi = dev_client.get("/openapi.json")
@@ -3196,31 +3799,43 @@ class TestStage5ApiOffline:
         spec = r_openapi.json()
 
         schemes = spec["components"]["securitySchemes"]
+        assert "ServiceIdHeader" in schemes
+        assert "ServiceTimestampHeader" in schemes
+        assert "ServiceRequestIdHeader" in schemes
+        assert "ServiceSignatureHeader" in schemes
         assert "BearerServiceToken" in schemes
-        assert "InternalServiceTokenHeader" in schemes
 
         post_op = spec["paths"]["/v1/ingestion/documents"]["post"]
         post_header_names = {
             p["name"] for p in post_op.get("parameters", []) if p.get("in") == "header"
         }
         assert {
+            "X-Service-Id",
+            "X-Timestamp",
+            "X-Request-ID",
+            "X-Service-Signature",
             "X-Org-ID",
-            "X-Caller-Permissions",
+            "X-Actor-ID",
+            "X-Permissions",
             "X-Authorized-Tiers",
             "Idempotency-Key",
         }.issubset(post_header_names)
         assert post_op["security"] == [
-            {"BearerServiceToken": []},
-            {"InternalServiceTokenHeader": []},
+            {
+                "ServiceIdHeader": [],
+                "ServiceTimestampHeader": [],
+                "ServiceRequestIdHeader": [],
+                "ServiceSignatureHeader": [],
+            }
         ]
 
-        # Seed a restricted internal_staff job for ORG_A_V4 in dev_repo
         staff_job_id = str(uuid.uuid4())
         staff_doc_id = str(uuid.uuid4())
         dev_repo.jobs[staff_job_id] = IngestionJob(
             id=staff_job_id,
             org_id=ORG_A_V4,
             document_id=staff_doc_id,
+            actor_id=ACTOR_A_UUID,
             title="Staff Guide",
             access_level="internal_staff",
             original_filename="staff.pdf",
@@ -3230,58 +3845,74 @@ class TestStage5ApiOffline:
             chunk_count=2,
         )
 
-        # Auth and tenant/RBAC protections remain strictly enforced in development
         assert dev_client.get(f"/v1/ingestion/jobs/{staff_job_id}").status_code == 401
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(token="wrong-dev-token"),
+                hmac_key="wrong-dev-secret",
             ).status_code
             == 401
         )
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(token=dev_secret, org_id=None),
+                hmac_key=dev_secret,
+                org_id=None,
             ).status_code
             == 401
         )
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(token=dev_secret, org_id="not-uuid-v4"),
+                hmac_key=dev_secret,
+                org_id="not-a-uuid",
             ).status_code
             == 422
         )
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(token=dev_secret, permissions=None),
+                hmac_key=dev_secret,
+                permissions=None,
             ).status_code
             == 403
         )
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(token=dev_secret, permissions="kb.read:public"),
+                hmac_key=dev_secret,
+                permissions="kb.read:public",
             ).status_code
             == 403
         )
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(token=dev_secret, org_id=ORG_B_V4),
+                hmac_key=dev_secret,
+                org_id=ORG_B_V4,
             ).status_code
             == 404
         )
         assert (
-            dev_client.get(
+            _signed_request(
+                dev_client,
+                "GET",
                 f"/v1/ingestion/jobs/{staff_job_id}",
-                headers=_api_headers(
-                    token=dev_secret,
-                    org_id=ORG_A_V4,
-                    permissions="kb.read:internal_staff",
-                ),
+                hmac_key=dev_secret,
+                org_id=ORG_A_V4,
+                permissions="kb.read:internal_staff",
             ).status_code
             == 200
         )
@@ -3291,7 +3922,7 @@ class TestStage5ApiOffline:
 class TestStage5LiveE2EApiToVector:
     """Live port-5435 API -> Staging -> IngestionWorker -> PgVectorStore E2E tests."""
 
-    def test_upload_process_query_and_delete_end_to_end(self, tmp_path: Path) -> None:
+    def test_upload_process_query_list_and_delete_end_to_end(self, tmp_path: Path) -> None:
         doc_id = str(uuid.uuid4())
         created_job_ids: list[str] = []
         staging = LocalStagingStore(tmp_path / "staging")
@@ -3299,8 +3930,9 @@ class TestStage5LiveE2EApiToVector:
             staging_dir=str(staging.root), max_attempts=3, local_files_only=True
         )
         embedder = SentenceTransformerEmbeddingClient(local_files_only=True)
+        live_hmac_secret = "stage5-live-hmac-secret"
 
-        with PgVectorStore(INGESTION_DB_CONFIG) as store:
+        with PgVectorStore(INGESTION_DB_CONFIG, allow_non_v4_identifiers=True) as store:
             other_org_v4 = str(uuid.uuid4())
             store.seed_organizations(
                 [
@@ -3310,6 +3942,7 @@ class TestStage5LiveE2EApiToVector:
                 ]
             )
             repo = IngestionJobRepository(INGESTION_DB_CONFIG, pool=store.pool)
+            repo.ensure_integration_schema()
             worker = IngestionWorker(
                 config=cfg,
                 storage_config=INGESTION_DB_CONFIG,
@@ -3323,7 +3956,7 @@ class TestStage5LiveE2EApiToVector:
                 settings=ApiSettings(
                     env="production",
                     auth_required=True,
-                    service_token="stage5-live-secret",
+                    internal_service_key=live_hmac_secret,
                 ),
                 ingestion_config=cfg,
                 storage_config=INGESTION_DB_CONFIG,
@@ -3335,7 +3968,6 @@ class TestStage5LiveE2EApiToVector:
             client = TestClient(app)
 
             try:
-                # 1. Readiness check against real port-5435 DB + staging dir
                 r_ready = client.get("/health/ready")
                 assert r_ready.status_code == 200
                 assert r_ready.json() == {
@@ -3344,7 +3976,6 @@ class TestStage5LiveE2EApiToVector:
                     "staging_writable": True,
                 }
 
-                # 2. Unknown org -> 404 NOT_FOUND and staged file removed
                 sample_pdf = Path("data/pdf_samples/customer_refund_policy.pdf")
                 if sample_pdf.is_file():
                     pdf_bytes = sample_pdf.read_bytes()
@@ -3363,24 +3994,81 @@ class TestStage5LiveE2EApiToVector:
                     upload_name = "refund_policy.pdf"
 
                 unknown_org = str(uuid.uuid4())
-                r_unknown = client.post(
+                r_unknown = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(token="stage5-live-secret", org_id=unknown_org),
+                    hmac_key=live_hmac_secret,
+                    org_id=unknown_org,
                     data={"title": "Unknown Org Doc", "access_level": "public"},
                     files={"file": (upload_name, pdf_bytes, "application/pdf")},
                 )
                 assert r_unknown.status_code == 404
                 assert list(staging.root.iterdir()) == []
 
-                # 3. Upload valid PDF for ORG_A_V4 with Idempotency-Key -> 202 Accepted
-                r_up = client.post(
+                # Replay & repeated GET check against real PostgreSQL hmac_replay_cache
+                replay_ts = int(time.time())
+                replay_req_id_1 = str(uuid.uuid4())
+                replay_req_id_2 = str(uuid.uuid4())
+                replay_sig_1 = build_hmac_signature(
+                    service_id="agentic-backend",
+                    timestamp=replay_ts,
+                    request_id=replay_req_id_1,
+                    method="GET",
+                    path="/v1/ingestion/documents",
+                    body_sha256=hashlib.sha256(b"").hexdigest(),
+                    secret=live_hmac_secret,
+                )
+                assert (
+                    _signed_request(
+                        client,
+                        "GET",
+                        "/v1/ingestion/documents",
+                        hmac_key=live_hmac_secret,
+                        timestamp=replay_ts,
+                        request_id=replay_req_id_1,
+                        signature_override=replay_sig_1,
+                        org_id=other_org_v4,
+                    ).status_code
+                    == 200
+                )
+                assert (
+                    _signed_request(
+                        client,
+                        "GET",
+                        "/v1/ingestion/documents",
+                        hmac_key=live_hmac_secret,
+                        timestamp=replay_ts,
+                        request_id=replay_req_id_2,
+                        org_id=other_org_v4,
+                    ).status_code
+                    == 200
+                )
+                assert (
+                    _signed_request(
+                        client,
+                        "GET",
+                        "/v1/ingestion/documents",
+                        hmac_key=live_hmac_secret,
+                        timestamp=replay_ts,
+                        request_id=replay_req_id_1,
+                        signature_override=replay_sig_1,
+                        org_id=other_org_v4,
+                    ).status_code
+                    == 401
+                )
+
+                # Upload valid PDF for ORG_A_V4 with actor_id + Idempotency-Key -> 202 Accepted
+                r_up = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.write:internal_staff,kb.read:internal_staff",
-                        idempotency_key="stage5-e2e-key-1",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    actor_id=ACTOR_A_UUID,
+                    permissions="kb.write,kb.read:internal_staff",
+                    authorized_tiers="public,internal_staff",
+                    idempotency_key="stage5-e2e-key-1",
                     data={
                         "title": "Refund Policy Guide",
                         "access_level": "internal_staff",
@@ -3396,19 +4084,21 @@ class TestStage5LiveE2EApiToVector:
                 created_job_ids.append(job_id)
                 assert up_body["document_id"] == doc_id
                 assert up_body["org_id"] == ORG_A_V4
+                assert up_body["actor_id"] == ACTOR_A_UUID
                 assert up_body["status"] == "queued"
                 assert up_body["idempotency_replayed"] is False
                 assert staging.exists(job_id)
 
                 # Idempotency replay -> 202 same job_id; payload mismatch -> 409
-                r_replay = client.post(
+                r_replay = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.write:internal_staff",
-                        idempotency_key="stage5-e2e-key-1",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    actor_id=ACTOR_A_UUID,
+                    permissions="kb.write",
+                    idempotency_key="stage5-e2e-key-1",
                     data={
                         "title": "Refund Policy Guide",
                         "access_level": "internal_staff",
@@ -3420,14 +4110,15 @@ class TestStage5LiveE2EApiToVector:
                 assert r_replay.json()["job_id"] == job_id
                 assert r_replay.json()["idempotency_replayed"] is True
 
-                r_idem_conflict = client.post(
+                r_idem_conflict = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.write:internal_staff",
-                        idempotency_key="stage5-e2e-key-1",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    actor_id=ACTOR_A_UUID,
+                    permissions="kb.write",
+                    idempotency_key="stage5-e2e-key-1",
                     data={
                         "title": "Different Title",
                         "access_level": "internal_staff",
@@ -3439,73 +4130,108 @@ class TestStage5LiveE2EApiToVector:
 
                 # Active queued job blocks DELETE -> 409
                 assert (
-                    client.delete(
+                    _signed_request(
+                        client,
+                        "DELETE",
                         f"/v1/ingestion/documents/{doc_id}",
-                        headers=_api_headers(
-                            token="stage5-live-secret",
-                            org_id=ORG_A_V4,
-                            permissions="kb.delete",
-                        ),
+                        hmac_key=live_hmac_secret,
+                        org_id=ORG_A_V4,
+                        permissions="kb.delete",
                     ).status_code
                     == 409
                 )
 
-                # 4. Run IngestionWorker to process the queued HTTP upload
                 assert worker.run_once() == "completed"
                 assert not staging.exists(job_id)
 
-                # 5. Query job and document status via API + cross-tenant isolation
-                r_job = client.get(
+                r_job = _signed_request(
+                    client,
+                    "GET",
                     f"/v1/ingestion/jobs/{job_id}",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.read:internal_staff",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.read:internal_staff",
                 )
                 assert r_job.status_code == 200
                 job_data = r_job.json()
                 assert job_data["status"] == "completed"
+                assert job_data["actor_id"] == ACTOR_A_UUID
                 assert job_data["chunk_count"] >= 1
                 assert job_data["page_count"] >= 1
 
-                r_doc = client.get(
+                r_doc = _signed_request(
+                    client,
+                    "GET",
                     f"/v1/ingestion/documents/{doc_id}",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.read:internal_staff",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.read:internal_staff",
                 )
                 assert r_doc.status_code == 200
                 doc_data = r_doc.json()
                 assert doc_data["exists_in_index"] is True
                 assert doc_data["active_chunk_count"] == job_data["chunk_count"]
 
+                # Document listing against real PostgreSQL with tier & tenant filtering
+                r_list_staff = _signed_request(
+                    client,
+                    "GET",
+                    "/v1/ingestion/documents?status=completed&limit=20&offset=0",
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.read:public,kb.read:internal_staff",
+                )
+                assert r_list_staff.status_code == 200
+                assert any(
+                    item["document_id"] == doc_id
+                    for item in r_list_staff.json()["items"]
+                )
+                r_list_pub_only = _signed_request(
+                    client,
+                    "GET",
+                    "/v1/ingestion/documents",
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.read:public",
+                )
+                assert r_list_pub_only.status_code == 200
+                assert all(
+                    item["document_id"] != doc_id
+                    for item in r_list_pub_only.json()["items"]
+                )
+
                 # Cross-tenant Org B cannot see job or document or delete it -> 404
                 assert (
-                    client.get(
+                    _signed_request(
+                        client,
+                        "GET",
                         f"/v1/ingestion/jobs/{job_id}",
-                        headers=_api_headers(token="stage5-live-secret", org_id=ORG_B_V4),
+                        hmac_key=live_hmac_secret,
+                        org_id=ORG_B_V4,
                     ).status_code
                     == 404
                 )
                 assert (
-                    client.get(
+                    _signed_request(
+                        client,
+                        "GET",
                         f"/v1/ingestion/documents/{doc_id}",
-                        headers=_api_headers(token="stage5-live-secret", org_id=ORG_B_V4),
+                        hmac_key=live_hmac_secret,
+                        org_id=ORG_B_V4,
                     ).status_code
                     == 404
                 )
                 assert (
-                    client.delete(
+                    _signed_request(
+                        client,
+                        "DELETE",
                         f"/v1/ingestion/documents/{doc_id}",
-                        headers=_api_headers(token="stage5-live-secret", org_id=ORG_B_V4),
+                        hmac_key=live_hmac_secret,
+                        org_id=ORG_B_V4,
                     ).status_code
                     == 404
                 )
 
-                # 6. Verify vector retrieval via PgVectorStore (tenant + tier isolated)
                 q_vec = worker.pipeline.embedding_pipeline.embed_query(
                     "refund eligibility window days"
                 )
@@ -3534,10 +4260,12 @@ class TestStage5LiveE2EApiToVector:
                     == []
                 )
 
-                # 7. Upload without replace_existing=true -> 409 CONFLICT
-                r_dup = client.post(
+                r_dup = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(token="stage5-live-secret", org_id=ORG_A_V4),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
                     data={
                         "title": "Refund Policy Guide",
                         "access_level": "internal_staff",
@@ -3548,14 +4276,13 @@ class TestStage5LiveE2EApiToVector:
                 )
                 assert r_dup.status_code == 409
 
-                # Replace existing with restricted tier downgrade -> 403 FORBIDDEN
-                r_tier_forbidden = client.post(
+                r_tier_forbidden = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.write:public",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.write:public",
                     data={
                         "title": "Downgraded",
                         "access_level": "public",
@@ -3566,7 +4293,6 @@ class TestStage5LiveE2EApiToVector:
                 )
                 assert r_tier_forbidden.status_code == 403
 
-                # Successful HTTP replace_existing=true round-trip overwrites chunks atomically
                 replacement_pdf = _build_synthetic_pdf(
                     [
                         _draw_text_line(72, 100, "Enterprise SLA Addendum", bold=True)
@@ -3577,13 +4303,13 @@ class TestStage5LiveE2EApiToVector:
                         )
                     ]
                 )
-                r_replace_ok = client.post(
+                r_replace_ok = _signed_request(
+                    client,
+                    "POST",
                     "/v1/ingestion/documents",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.write:internal_staff",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.write",
                     data={
                         "title": "Enterprise SLA Addendum",
                         "access_level": "internal_staff",
@@ -3599,13 +4325,13 @@ class TestStage5LiveE2EApiToVector:
                 assert worker.run_once() == "completed"
                 assert not staging.exists(replace_job_id)
 
-                r_replace_job = client.get(
+                r_replace_job = _signed_request(
+                    client,
+                    "GET",
                     f"/v1/ingestion/jobs/{replace_job_id}",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.read:internal_staff",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.read:internal_staff",
                 )
                 assert r_replace_job.status_code == 200
                 replaced_job_data = r_replace_job.json()
@@ -3632,27 +4358,26 @@ class TestStage5LiveE2EApiToVector:
                     if h.document_id == doc_id
                 )
 
-                # 8. Tier-restricted delete -> 403; authorized delete -> 200; repeat -> 404
                 assert (
-                    client.delete(
+                    _signed_request(
+                        client,
+                        "DELETE",
                         f"/v1/ingestion/documents/{doc_id}",
-                        headers=_api_headers(
-                            token="stage5-live-secret",
-                            org_id=ORG_A_V4,
-                            permissions="kb.delete",
-                            authorized_tiers="public",
-                        ),
+                        hmac_key=live_hmac_secret,
+                        org_id=ORG_A_V4,
+                        permissions="kb.delete",
+                        authorized_tiers="public",
                     ).status_code
                     == 403
                 )
 
-                r_del = client.delete(
+                r_del = _signed_request(
+                    client,
+                    "DELETE",
                     f"/v1/ingestion/documents/{doc_id}",
-                    headers=_api_headers(
-                        token="stage5-live-secret",
-                        org_id=ORG_A_V4,
-                        permissions="kb.delete",
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
+                    permissions="kb.delete",
                 )
                 assert r_del.status_code == 200
                 assert r_del.json() == {
@@ -3662,21 +4387,22 @@ class TestStage5LiveE2EApiToVector:
                     "status": "deleted",
                 }
                 assert (
-                    client.delete(
+                    _signed_request(
+                        client,
+                        "DELETE",
                         f"/v1/ingestion/documents/{doc_id}",
-                        headers=_api_headers(
-                            token="stage5-live-secret",
-                            org_id=ORG_A_V4,
-                            permissions="kb.delete",
-                        ),
+                        hmac_key=live_hmac_secret,
+                        org_id=ORG_A_V4,
+                        permissions="kb.delete",
                     ).status_code
                     == 404
                 )
-                r_doc_after = client.get(
+                r_doc_after = _signed_request(
+                    client,
+                    "GET",
                     f"/v1/ingestion/documents/{doc_id}",
-                    headers=_api_headers(
-                        token="stage5-live-secret", org_id=ORG_A_V4
-                    ),
+                    hmac_key=live_hmac_secret,
+                    org_id=ORG_A_V4,
                 )
                 assert r_doc_after.status_code == 200
                 assert r_doc_after.json()["exists_in_index"] is False
@@ -3698,11 +4424,12 @@ class TestStage5LiveE2EApiToVector:
 
     def test_default_lifespan_startup_shutdown_and_readiness(self, tmp_path: Path) -> None:
         staging_dir = tmp_path / "lifespan_staging"
+        lifespan_hmac = "stage5-lifespan-hmac-secret"
         app = create_app(
             settings=ApiSettings(
                 env="production",
                 auth_required=True,
-                service_token="stage5-lifespan-secret",
+                internal_service_key=lifespan_hmac,
             ),
             ingestion_config=IngestionConfig(staging_dir=str(staging_dir)),
             storage_config=INGESTION_DB_CONFIG,
@@ -3717,8 +4444,11 @@ class TestStage5LiveE2EApiToVector:
                 "db": "ok",
                 "staging_writable": True,
             }
-            r_missing = client.get(
+            r_missing = _signed_request(
+                client,
+                "GET",
                 f"/v1/ingestion/jobs/{uuid.uuid4()}",
-                headers=_api_headers(token="stage5-lifespan-secret", org_id=ORG_A_V4),
+                hmac_key=lifespan_hmac,
+                org_id=ORG_A_V4,
             )
             assert r_missing.status_code == 404

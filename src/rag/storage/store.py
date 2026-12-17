@@ -25,6 +25,7 @@ from src.rag.storage.connection import (
     ensure_fts_index,
     initialize_schema,
     set_tenant_session_context,
+    validate_canonical_uuid,
     validate_storage_uuid_v4,
 )
 from src.rag.storage.exceptions import (
@@ -260,21 +261,34 @@ class PgVectorStore:
         self,
         config: Optional[StorageConfig] = None,
         pool: Optional[ConnectionPool] = None,
+        *,
+        allow_non_v4_identifiers: bool = False,
     ) -> None:
         """Initialize PgVectorStore with configuration and optional connection pool.
 
         Args:
             config: Optional StorageConfig. If omitted, loaded from defaults / env.
             pool: Optional existing ConnectionPool. If omitted, created on demand.
+            allow_non_v4_identifiers: When True, accept canonical non-v4 UUIDs for
+                org_id and document_id while still enforcing UUID v4 on chunk IDs.
         """
         if config is not None and not isinstance(config, StorageConfig):
             raise StorageConfigError(f"config must be an instance of StorageConfig, got {type(config).__name__}")
         if pool is not None and not isinstance(pool, ConnectionPool):
             raise StorageConfigError(f"pool must be an instance of ConnectionPool, got {type(pool).__name__}")
+        if not isinstance(allow_non_v4_identifiers, bool):
+            raise StorageConfigError("allow_non_v4_identifiers must be a boolean")
 
         self.config: StorageConfig = config or StorageConfig()
         self._pool: Optional[ConnectionPool] = pool
         self._owns_pool: bool = pool is None
+        self._allow_non_v4_identifiers: bool = allow_non_v4_identifiers
+
+    def _validate_identifier(self, value: str, *, field_name: str) -> None:
+        if self._allow_non_v4_identifiers:
+            validate_canonical_uuid(value, field_name=field_name)
+        else:
+            validate_storage_uuid_v4(value, field_name=field_name)
 
     @property
     def pool(self) -> ConnectionPool:
@@ -335,7 +349,7 @@ class PgVectorStore:
             if not isinstance(org, (list, tuple)) or len(org) != 3:
                 raise StorageValidationError(f"Organization at index {idx} must be a 3-tuple (org_id, name, slug)")
             org_id, name, slug = org
-            validate_storage_uuid_v4(org_id, field_name=f"orgs[{idx}].org_id")
+            self._validate_identifier(org_id, field_name=f"orgs[{idx}].org_id")
             if not isinstance(name, str) or not name.strip():
                 raise StorageValidationError(f"Organization name at index {idx} must be a non-empty string")
             if not isinstance(slug, str) or not slug.strip():
@@ -370,7 +384,7 @@ class PgVectorStore:
                 f"Mixed-tenant chunk batch detected at index {idx}: expected org_id '{target_org_id}', got '{chunk.org_id}'"
             )
         validate_storage_uuid_v4(chunk.id, field_name=f"chunks[{idx}].id")
-        validate_storage_uuid_v4(chunk.document_id, field_name=f"chunks[{idx}].document_id")
+        self._validate_identifier(chunk.document_id, field_name=f"chunks[{idx}].document_id")
 
         if chunk.access_level not in VALID_ACCESS_LEVELS:
             raise StorageValidationError(
@@ -427,7 +441,7 @@ class PgVectorStore:
             )
 
         target_org_id = chunks[0].org_id
-        validate_storage_uuid_v4(target_org_id, field_name="chunks[0].org_id")
+        self._validate_identifier(target_org_id, field_name="chunks[0].org_id")
 
         # Stage 1: Pre-flight in-memory validation across all chunks
         for idx, chunk in enumerate(chunks):
@@ -459,7 +473,9 @@ class PgVectorStore:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, target_org_id)
+                    set_tenant_session_context(
+                        conn, target_org_id, allow_non_v4=self._allow_non_v4_identifiers
+                    )
                     with conn.cursor() as cur:
                         cur.executemany(insert_sql, param_list)
                         return cur.rowcount if cur.rowcount >= 0 else len(chunks)
@@ -498,8 +514,8 @@ class PgVectorStore:
             StorageQueryError: If transaction fails (triggers full rollback).
         """
         # Stage 1: Pre-Flight In-Memory Validation (0 Database Calls)
-        validate_storage_uuid_v4(org_id, field_name="org_id")
-        validate_storage_uuid_v4(document_id, field_name="document_id")
+        self._validate_identifier(org_id, field_name="org_id")
+        self._validate_identifier(document_id, field_name="document_id")
 
         if conn is not None:
             if not isinstance(conn, psycopg.Connection):
@@ -566,7 +582,9 @@ class PgVectorStore:
         ]
 
         def _execute_replace(active_conn: psycopg.Connection) -> int:
-            set_tenant_session_context(active_conn, org_id)
+            set_tenant_session_context(
+                active_conn, org_id, allow_non_v4=self._allow_non_v4_identifiers
+            )
             with active_conn.cursor() as cur:
                 # Stage 2: Scoped Deletion
                 cur.execute(delete_sql, {"org_id": org_id, "document_id": document_id})
@@ -603,8 +621,8 @@ class PgVectorStore:
             StorageValidationError: If document_id or org_id is not a valid UUID v4.
             StorageQueryError: If SQL execution fails.
         """
-        validate_storage_uuid_v4(org_id, field_name="org_id")
-        validate_storage_uuid_v4(document_id, field_name="document_id")
+        self._validate_identifier(org_id, field_name="org_id")
+        self._validate_identifier(document_id, field_name="document_id")
 
         delete_sql = """
         DELETE FROM knowledge_base_articles
@@ -614,7 +632,9 @@ class PgVectorStore:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(
+                        conn, org_id, allow_non_v4=self._allow_non_v4_identifiers
+                    )
                     with conn.cursor() as cur:
                         cur.execute(delete_sql, {"org_id": org_id, "document_id": document_id})
                         return cur.rowcount
@@ -637,7 +657,7 @@ class PgVectorStore:
             StorageQueryError: If query execution fails.
         """
         if org_id is not None:
-            validate_storage_uuid_v4(org_id, field_name="org_id")
+            self._validate_identifier(org_id, field_name="org_id")
             query = "SELECT count(*) FROM knowledge_base_articles WHERE org_id = %s;"
             params = (org_id,)
         else:
@@ -658,9 +678,14 @@ class PgVectorStore:
         org_id: str,
         authorized_tiers: Sequence[str],
         limit: int,
+        *,
+        allow_non_v4: bool = False,
     ) -> List[str]:
         """Validate tenant ID, non-empty authorized access tiers, and positive limit."""
-        validate_storage_uuid_v4(org_id, field_name="org_id")
+        if allow_non_v4:
+            validate_canonical_uuid(org_id, field_name="org_id")
+        else:
+            validate_storage_uuid_v4(org_id, field_name="org_id")
 
         if not isinstance(authorized_tiers, (list, tuple)) or len(authorized_tiers) == 0:
             raise StorageValidationError("authorized_tiers must be a non-empty sequence of valid access levels")
@@ -762,13 +787,20 @@ class PgVectorStore:
             StorageConnectionError: If database connection cannot be acquired.
             StorageQueryError: If SQL execution fails.
         """
-        tiers_list = self._validate_retrieval_scope(org_id, authorized_tiers, limit)
+        tiers_list = self._validate_retrieval_scope(
+            org_id,
+            authorized_tiers,
+            limit,
+            allow_non_v4=self._allow_non_v4_identifiers,
+        )
         vector_list = self._validate_query_vector(query_vector)
 
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(
+                        conn, org_id, allow_non_v4=self._allow_non_v4_identifiers
+                    )
                     with conn.cursor() as cur:
                         cur.execute(
                             _DENSE_QUERY_SQL,
@@ -797,13 +829,20 @@ class PgVectorStore:
         Applies org_id and authorized access_level filtering directly in PostgreSQL
         under RLS before ts_rank scoring and LIMIT, using parameterized websearch_to_tsquery.
         """
-        tiers_list = self._validate_retrieval_scope(org_id, authorized_tiers, limit)
+        tiers_list = self._validate_retrieval_scope(
+            org_id,
+            authorized_tiers,
+            limit,
+            allow_non_v4=self._allow_non_v4_identifiers,
+        )
         strict_query, match_query = self._prepare_lexical_queries(query_text)
 
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(
+                        conn, org_id, allow_non_v4=self._allow_non_v4_identifiers
+                    )
                     with conn.cursor() as cur:
                         cur.execute(
                             _LEXICAL_QUERY_SQL,
@@ -841,7 +880,12 @@ class PgVectorStore:
         before candidate limits and RRF fusion. Exact cosine similarity_score is preserved
         on every KBArticleResult separately from HybridFusedCandidate.rrf_score.
         """
-        tiers_list = self._validate_retrieval_scope(org_id, authorized_tiers, limit)
+        tiers_list = self._validate_retrieval_scope(
+            org_id,
+            authorized_tiers,
+            limit,
+            allow_non_v4=self._allow_non_v4_identifiers,
+        )
         vector_list = self._validate_query_vector(query_vector)
         strict_query, match_query = self._prepare_lexical_queries(query_text)
         resolved_k, dw, lw = _validate_rrf_params(k_rrf, dense_weight, lexical_weight)
@@ -858,7 +902,9 @@ class PgVectorStore:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(
+                        conn, org_id, allow_non_v4=self._allow_non_v4_identifiers
+                    )
                     with conn.cursor() as cur:
                         cur.execute(
                             _DENSE_QUERY_SQL,

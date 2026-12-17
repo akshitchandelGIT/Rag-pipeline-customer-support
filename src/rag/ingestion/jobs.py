@@ -30,11 +30,14 @@ from src.rag.ingestion.models import (
     DocumentStatusSummary,
     IngestionJob,
     NON_RETRYABLE_ERROR_CODES,
+    VALID_ACCESS_LEVELS,
+    VALID_JOB_STATUSES,
     load_ingestion_storage_config,
 )
 from src.rag.storage.connection import (
     create_connection_pool,
     set_tenant_session_context,
+    validate_canonical_uuid,
     validate_storage_uuid_v4,
 )
 from src.rag.storage.exceptions import (
@@ -49,13 +52,28 @@ from src.rag.storage.store import PgVectorStore
 logger = logging.getLogger(__name__)
 
 _JOB_COLUMNS = (
-    "id, org_id, document_id, title, access_level, category, source, "
+    "id, org_id, document_id, actor_id, title, access_level, category, source, "
     "original_filename, file_sha256, file_size_bytes, staging_path, "
     "idempotency_key, replace_existing, status, attempt_count, max_attempts, "
     "page_count, chunk_count, error_code, error_message, locked_by, "
     "heartbeat_at, next_retry_at, created_at, started_at, completed_at"
 )
 _JOB_COLUMNS_J = ", ".join(f"j.{col.strip()}" for col in _JOB_COLUMNS.split(","))
+
+ENSURE_INTEGRATION_SCHEMA_SQL = """
+ALTER TABLE ingestion_jobs ADD COLUMN IF NOT EXISTS actor_id UUID NULL;
+CREATE INDEX IF NOT EXISTS idx_ingestion_jobs_org_actor
+    ON ingestion_jobs (org_id, actor_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS hmac_replay_cache (
+    service_id VARCHAR(64) NOT NULL,
+    request_id UUID NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (service_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hmac_replay_cache_expires_at
+    ON hmac_replay_cache (expires_at);
+"""
 
 _DSN_SECRET_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^:/\s]+):([^@\s]+)@")
 _ABS_PATH_RE = re.compile(r"(?:/[\w.\-]+){2,}")
@@ -76,35 +94,36 @@ def _row_to_job(row: Tuple[object, ...]) -> IngestionJob:
         id=str(row[0]),
         org_id=str(row[1]),
         document_id=str(row[2]),
-        title=str(row[3]),
-        access_level=str(row[4]),
-        category=str(row[5]) if row[5] is not None else None,
-        source=str(row[6]) if row[6] is not None else None,
-        original_filename=str(row[7]),
-        file_sha256=str(row[8]),
-        file_size_bytes=int(row[9]),  # type: ignore[arg-type]
-        staging_path=str(row[10]) if row[10] is not None else None,
-        idempotency_key=str(row[11]) if row[11] is not None else None,
-        replace_existing=bool(row[12]),
-        status=str(row[13]),
-        attempt_count=int(row[14]),  # type: ignore[arg-type]
-        max_attempts=int(row[15]),  # type: ignore[arg-type]
-        page_count=int(row[16]) if row[16] is not None else None,  # type: ignore[arg-type]
-        chunk_count=int(row[17]) if row[17] is not None else None,  # type: ignore[arg-type]
-        error_code=str(row[18]) if row[18] is not None else None,
-        error_message=str(row[19]) if row[19] is not None else None,
-        locked_by=str(row[20]) if row[20] is not None else None,
-        heartbeat_at=row[21],  # type: ignore[arg-type]
-        next_retry_at=row[22],  # type: ignore[arg-type]
-        created_at=row[23],  # type: ignore[arg-type]
-        started_at=row[24],  # type: ignore[arg-type]
-        completed_at=row[25],  # type: ignore[arg-type]
+        actor_id=str(row[3]) if row[3] is not None else None,
+        title=str(row[4]),
+        access_level=str(row[5]),
+        category=str(row[6]) if row[6] is not None else None,
+        source=str(row[7]) if row[7] is not None else None,
+        original_filename=str(row[8]),
+        file_sha256=str(row[9]),
+        file_size_bytes=int(row[10]),  # type: ignore[arg-type]
+        staging_path=str(row[11]) if row[11] is not None else None,
+        idempotency_key=str(row[12]) if row[12] is not None else None,
+        replace_existing=bool(row[13]),
+        status=str(row[14]),
+        attempt_count=int(row[15]),  # type: ignore[arg-type]
+        max_attempts=int(row[16]),  # type: ignore[arg-type]
+        page_count=int(row[17]) if row[17] is not None else None,  # type: ignore[arg-type]
+        chunk_count=int(row[18]) if row[18] is not None else None,  # type: ignore[arg-type]
+        error_code=str(row[19]) if row[19] is not None else None,
+        error_message=str(row[20]) if row[20] is not None else None,
+        locked_by=str(row[21]) if row[21] is not None else None,
+        heartbeat_at=row[22],  # type: ignore[arg-type]
+        next_retry_at=row[23],  # type: ignore[arg-type]
+        created_at=row[24],  # type: ignore[arg-type]
+        started_at=row[25],  # type: ignore[arg-type]
+        completed_at=row[26],  # type: ignore[arg-type]
     )
 
 
 def _validate_uuid(value: str, field_name: str) -> str:
     try:
-        validate_storage_uuid_v4(value, field_name=field_name)
+        validate_canonical_uuid(value, field_name=field_name)
     except StorageValidationError as exc:
         raise IngestionValidationError(str(exc)) from exc
     return value
@@ -151,6 +170,87 @@ class IngestionJobRepository:
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         self.close()
 
+    def ensure_integration_schema(self) -> None:
+        """Idempotently ensure actor_id and request_id-keyed hmac_replay_cache exist."""
+        check_sql = """
+        SELECT
+            EXISTS (
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'ingestion_jobs'
+                  AND column_name = 'actor_id'
+            ) AS has_actor_id,
+            to_regclass('public.hmac_replay_cache') IS NOT NULL AS has_replay_table,
+            EXISTS (
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'hmac_replay_cache'
+                  AND column_name = 'request_id'
+            ) AS has_replay_request_id;
+        """
+        try:
+            with self.pool.connection() as conn:
+                with conn.transaction():
+                    with conn.cursor() as cur:
+                        cur.execute(check_sql)
+                        row = cur.fetchone()
+                        has_actor_id = bool(row and row[0])
+                        has_replay_table = bool(row and row[1])
+                        has_replay_request_id = bool(row and row[2])
+                        if has_actor_id and has_replay_table and has_replay_request_id:
+                            return
+                        if has_replay_table and not has_replay_request_id:
+                            cur.execute("DROP TABLE IF EXISTS hmac_replay_cache;")
+                        cur.execute(ENSURE_INTEGRATION_SCHEMA_SQL)
+        except psycopg.Error as exc:
+            raise StorageQueryError(
+                f"Failed ensuring ingestion integration schema: {exc}"
+            ) from exc
+
+    def claim_hmac_request(
+        self,
+        *,
+        service_id: str,
+        request_id: str,
+        ttl_seconds: int = 120,
+    ) -> bool:
+        """Atomically claim a single-use (service_id, request_id) pair in PostgreSQL.
+
+        Returns True if newly claimed, False if replayed within ttl_seconds.
+        Raises StorageConnectionError / StorageQueryError on DB failures so
+        callers fail closed (HTTP 503).
+        """
+        if not service_id or not request_id:
+            return False
+        validate_storage_uuid_v4(request_id, field_name="request_id")
+        delete_sql = "DELETE FROM hmac_replay_cache WHERE expires_at <= NOW();"
+        insert_sql = """
+        INSERT INTO hmac_replay_cache (service_id, request_id, expires_at)
+        VALUES (%(service_id)s, %(request_id)s, NOW() + make_interval(secs => %(ttl)s))
+        ON CONFLICT (service_id, request_id) DO NOTHING
+        RETURNING 1;
+        """
+        try:
+            with self.pool.connection() as conn:
+                with conn.transaction():
+                    with conn.cursor() as cur:
+                        cur.execute(delete_sql)
+                        cur.execute(
+                            insert_sql,
+                            {
+                                "service_id": service_id,
+                                "request_id": request_id,
+                                "ttl": int(ttl_seconds),
+                            },
+                        )
+                        return cur.fetchone() is not None
+        except psycopg.Error as exc:
+            raise StorageQueryError(
+                f"Failed claiming HMAC replay request ID: {exc}"
+            ) from exc
+
     def _check_idempotency_match(
         self,
         existing: IngestionJob,
@@ -187,6 +287,7 @@ class IngestionJobRepository:
         file_size_bytes: int,
         staging_path: str,
         replace_existing: bool = False,
+        actor_id: Optional[str] = None,
         category: Optional[str] = None,
         source: Optional[str] = None,
         idempotency_key: Optional[str] = None,
@@ -203,12 +304,20 @@ class IngestionJobRepository:
         _validate_uuid(job_id, "job_id")
         _validate_uuid(org_id, "org_id")
         _validate_uuid(document_id, "document_id")
+        resolved_actor_id = (
+            actor_id
+            if actor_id is not None
+            else (caller.actor_id if caller is not None else None)
+        )
+        if resolved_actor_id is not None:
+            _validate_uuid(resolved_actor_id, "actor_id")
 
         # Validate job fields early via IngestionJob constructor
         IngestionJob(
             id=job_id,
             org_id=org_id,
             document_id=document_id,
+            actor_id=resolved_actor_id,
             title=title,
             access_level=access_level,
             original_filename=original_filename,
@@ -225,11 +334,11 @@ class IngestionJobRepository:
 
         insert_sql = f"""
         INSERT INTO ingestion_jobs (
-            id, org_id, document_id, title, access_level, category, source,
+            id, org_id, document_id, actor_id, title, access_level, category, source,
             original_filename, file_sha256, file_size_bytes, staging_path,
             idempotency_key, replace_existing, status, attempt_count, max_attempts
         ) VALUES (
-            %(id)s, %(org_id)s, %(document_id)s, %(title)s, %(access_level)s, %(category)s, %(source)s,
+            %(id)s, %(org_id)s, %(document_id)s, %(actor_id)s, %(title)s, %(access_level)s, %(category)s, %(source)s,
             %(original_filename)s, %(file_sha256)s, %(file_size_bytes)s, %(staging_path)s,
             %(idempotency_key)s, %(replace_existing)s, 'queued', 0, %(max_attempts)s
         )
@@ -239,7 +348,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(
                             "SELECT pg_advisory_xact_lock(hashtext(%s));",
@@ -318,6 +427,7 @@ class IngestionJobRepository:
                             "id": job_id,
                             "org_id": org_id,
                             "document_id": document_id,
+                            "actor_id": resolved_actor_id,
                             "title": title,
                             "access_level": access_level,
                             "category": category,
@@ -421,7 +531,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(sql, (job_id, org_id, worker_id.strip()))
                         return cur.rowcount == 1
@@ -477,7 +587,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(
                             "SELECT set_config('statement_timeout', %s, true);",
@@ -576,7 +686,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(
                             sql,
@@ -697,7 +807,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(sql, (job_id, org_id))
                         row = cur.fetchone()
@@ -727,7 +837,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(kb_sql, (org_id, document_id))
                         kb_row = cur.fetchone()
@@ -756,6 +866,133 @@ class IngestionJobRepository:
             latest_job=latest_job,
         )
 
+    def list_documents(
+        self,
+        org_id: str,
+        *,
+        authorized_tiers: Sequence[str],
+        access_level: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> Tuple[list[DocumentStatusSummary], int]:
+        """List tenant-scoped documents filtered by caller access tiers with pagination."""
+        _validate_uuid(org_id, "org_id")
+        if limit < 1 or limit > 100:
+            raise IngestionValidationError("limit must be between 1 and 100.")
+        if offset < 0:
+            raise IngestionValidationError("offset must be >= 0.")
+
+        allowed = [tier for tier in authorized_tiers if tier in VALID_ACCESS_LEVELS]
+        if len(allowed) != len(authorized_tiers):
+            raise IngestionValidationError(
+                f"Invalid authorized tier in list_documents: {list(authorized_tiers)!r}."
+            )
+        if access_level is not None and access_level not in VALID_ACCESS_LEVELS:
+            raise IngestionValidationError(
+                f"Invalid access_level {access_level!r}; allowed: {sorted(VALID_ACCESS_LEVELS)}."
+            )
+        if status is not None and status not in VALID_JOB_STATUSES:
+            raise IngestionValidationError(
+                f"Invalid status {status!r}; allowed: {sorted(VALID_JOB_STATUSES)}."
+            )
+        if not allowed:
+            return [], 0
+        if access_level is not None and access_level not in allowed:
+            return [], 0
+
+        cte_sql = f"""
+        WITH kb_docs AS (
+            SELECT
+                document_id AS kb_document_id,
+                COUNT(*)::BIGINT AS chunk_count,
+                MAX(title) AS kb_title,
+                MAX(access_level) AS kb_tier,
+                MAX(created_at) AS indexed_at
+            FROM knowledge_base_articles
+            WHERE org_id = %(org_id)s
+            GROUP BY document_id
+        ),
+        latest_jobs AS (
+            SELECT DISTINCT ON (document_id)
+                {_JOB_COLUMNS}
+            FROM ingestion_jobs
+            WHERE org_id = %(org_id)s
+            ORDER BY document_id, created_at DESC, id DESC
+        ),
+        filtered AS (
+            SELECT
+                COALESCE(kb.kb_document_id, j.document_id)::text AS resolved_document_id,
+                COALESCE(kb.chunk_count, 0)::BIGINT AS active_chunk_count,
+                kb.kb_title,
+                kb.kb_tier,
+                j.id AS job_row_id,
+                COALESCE(j.created_at, kb.indexed_at) AS sort_ts,
+                {_JOB_COLUMNS_J}
+            FROM kb_docs kb
+            FULL OUTER JOIN latest_jobs j
+                ON kb.kb_document_id = j.document_id
+            WHERE COALESCE(kb.kb_tier, j.access_level) = ANY(%(allowed_tiers)s)
+              AND (j.access_level IS NULL OR j.access_level = ANY(%(allowed_tiers)s))
+              AND (%(filter_tier)s::text IS NULL OR COALESCE(kb.kb_tier, j.access_level) = %(filter_tier)s)
+              AND (%(filter_status)s::text IS NULL OR j.status = %(filter_status)s)
+        )
+        """
+        count_sql = cte_sql + "SELECT COUNT(*)::BIGINT FROM filtered;"
+        page_sql = (
+            cte_sql
+            + """
+            SELECT *
+            FROM filtered
+            ORDER BY sort_ts DESC NULLS LAST, resolved_document_id ASC
+            LIMIT %(limit)s OFFSET %(offset)s;
+            """
+        )
+        params = {
+            "org_id": org_id,
+            "allowed_tiers": allowed,
+            "filter_tier": access_level,
+            "filter_status": status,
+            "limit": int(limit),
+            "offset": int(offset),
+        }
+
+        items: list[DocumentStatusSummary] = []
+        try:
+            with self.pool.connection() as conn:
+                with conn.transaction():
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
+                    with conn.cursor() as cur:
+                        cur.execute(count_sql, params)
+                        count_row = cur.fetchone()
+                        total = int(count_row[0]) if count_row else 0
+                        if total == 0:
+                            return [], 0
+
+                        cur.execute(page_sql, params)
+                        for row in cur.fetchall():
+                            doc_id = str(row[0])
+                            chunk_count = int(row[1])
+                            kb_title = str(row[2]) if row[2] is not None else None
+                            kb_tier = str(row[3]) if row[3] is not None else None
+                            latest_job = _row_to_job(row[6:]) if row[4] is not None else None
+                            items.append(
+                                DocumentStatusSummary(
+                                    document_id=doc_id,
+                                    org_id=org_id,
+                                    exists_in_index=(chunk_count > 0),
+                                    active_chunk_count=chunk_count,
+                                    title=kb_title or (latest_job.title if latest_job else None),
+                                    access_level=kb_tier or (latest_job.access_level if latest_job else None),
+                                    latest_job=latest_job,
+                                )
+                            )
+                        return items, total
+        except psycopg.Error as exc:
+            raise StorageQueryError(
+                f"Failed listing documents for org '{org_id}': {exc}"
+            ) from exc
+
     def delete_document_with_guard(#	Deletes document chunks after checking that no active ingestion job exists.
         self,
         document_id: str,
@@ -770,7 +1007,7 @@ class IngestionJobRepository:
         try:
             with self.pool.connection() as conn:
                 with conn.transaction():
-                    set_tenant_session_context(conn, org_id)
+                    set_tenant_session_context(conn, org_id, allow_non_v4=True)
                     with conn.cursor() as cur:
                         cur.execute(
                             "SELECT pg_advisory_xact_lock(hashtext(%s));",

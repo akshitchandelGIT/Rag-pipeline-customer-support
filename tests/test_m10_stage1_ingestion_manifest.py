@@ -5,9 +5,12 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, List, Optional, Tuple
 import unittest
+import uuid
 
 import psycopg
 
+from src.rag.chunking.models import DocumentChunk, compute_content_hash
+from src.rag.embeddings import DeterministicMockEmbeddingClient, EmbeddingPipeline
 from src.rag.evaluation import (
     CorpusManifest,
     DatasetValidationError,
@@ -22,7 +25,7 @@ from src.rag.evaluation import (
     verify_isolated_ingestion_db_config,
 )
 from src.rag.ingestion.models import load_ingestion_storage_config
-from src.rag.storage import StorageConfig, check_connection
+from src.rag.storage import PgVectorStore, StorageConfig, check_connection
 
 ORG_A_V4 = "11111111-1111-4111-8111-111111111111"
 ORG_B_V4 = "22222222-2222-4222-8222-222222222222"
@@ -31,6 +34,16 @@ ORG_A_NON_V4 = "11111111-1111-1111-1111-111111111111"
 DOC_A1 = "ee1e2aba-2016-489b-b3e4-a992478c4413"
 DOC_A2 = "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01"
 DOC_B1 = "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03"
+
+EXPECTED_M10_BENCHMARK_SIGNATURE = frozenset(
+    {
+        (ORG_A_V4, DOC_A1, "public", 13),
+        (ORG_A_V4, DOC_A2, "internal_staff", 18),
+        (ORG_A_V4, "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02", "admin_only", 12),
+        (ORG_B_V4, DOC_B1, "public", 16),
+        (ORG_B_V4, "6bc23c9f-0ac4-40cf-a762-ce6da951e413", "internal_staff", 12),
+    }
+)
 
 
 class _FakeIngestionCursor:
@@ -340,7 +353,7 @@ class TestM10Stage1ManifestBuilder(unittest.TestCase):
 
 
 class TestM10Stage1LiveReadOnlyPort5435(unittest.TestCase):
-    """Live read-only integration tests against isolated M9 DB (port 5435)."""
+    """Layer B: Live read-only benchmark tests against clean 5-doc / 71-chunk M10 DB (port 5435)."""
 
     def _get_live_m9_config(self) -> StorageConfig:
         cfg = load_ingestion_storage_config()
@@ -348,6 +361,34 @@ class TestM10Stage1LiveReadOnlyPort5435(unittest.TestCase):
         if not check_connection(cfg):
             self.skipTest("Isolated M9 ingestion DB (port 5435) is not reachable")
         return cfg
+
+    def _require_clean_m10_benchmark_corpus(self, cfg: StorageConfig) -> None:
+        """Skip Layer B benchmark checks unless port 5435 holds the exact 5-doc / 71-chunk M10 corpus."""
+        verify_isolated_ingestion_db(cfg)
+        with psycopg.connect(cfg.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SET TRANSACTION READ ONLY;")
+                    cur.execute(
+                        "SELECT org_id::text, document_id::text, access_level, COUNT(*) "
+                        "FROM knowledge_base_articles "
+                        "GROUP BY org_id, document_id, access_level;"
+                    )
+                    actual = frozenset(
+                        (str(r[0]), str(r[1]), str(r[2]), int(r[3]))
+                        for r in cur.fetchall()
+                    )
+        if not actual:
+            self.skipTest(
+                "Clean 5-doc / 71-chunk M10 benchmark corpus is absent on port 5435 "
+                "(knowledge_base_articles has 0 rows; expected on a fresh clone)"
+            )
+        if actual != EXPECTED_M10_BENCHMARK_SIGNATURE:
+            total_chunks = sum(row[3] for row in actual)
+            self.skipTest(
+                "Clean 5-doc / 71-chunk v4 M10 benchmark corpus is not exclusively loaded on port 5435 "
+                f"(found {len(actual)} documents / {total_chunks} chunks)"
+            )
 
     def test_live_m9_db_guard_and_read_only_transaction_enforced(self) -> None:
         cfg = self._get_live_m9_config()
@@ -371,6 +412,7 @@ class TestM10Stage1LiveReadOnlyPort5435(unittest.TestCase):
 
     def test_live_load_full_m9_manifest_and_verify_tenant_and_tier_isolation(self) -> None:
         cfg = self._get_live_m9_config()
+        self._require_clean_m10_benchmark_corpus(cfg)
         manifest = load_ingestion_corpus_manifest(cfg)
         summary = summarize_corpus_manifest(manifest)
 
@@ -425,6 +467,7 @@ class TestM10Stage1LiveReadOnlyPort5435(unittest.TestCase):
 
     def test_live_non_superuser_app_user_rls_enforced_read_only(self) -> None:
         base_cfg = self._get_live_m9_config()
+        self._require_clean_m10_benchmark_corpus(base_cfg)
         app_cfg = StorageConfig(
             host=base_cfg.host,
             port=base_cfg.port,
@@ -443,3 +486,180 @@ class TestM10Stage1LiveReadOnlyPort5435(unittest.TestCase):
         # Without org_id bound, app_user RLS fail-closes with 0 rows -> DatasetValidationError
         with self.assertRaises(DatasetValidationError):
             load_ingestion_corpus_manifest(app_cfg)
+
+
+class TestM10Stage1LiveEphemeralPort5435(unittest.TestCase):
+    """Layer A: Self-contained live port-5435 manifest & RLS tests (fresh-clone safe)."""
+
+    def test_live_ephemeral_uuid_v4_manifest_tier_isolation_and_app_user_rls(self) -> None:
+        cfg = load_ingestion_storage_config()
+        verify_isolated_ingestion_db_config(cfg)
+        if not check_connection(cfg):
+            self.skipTest("Isolated M9 ingestion DB (port 5435) is not reachable")
+
+        org_a = str(uuid.uuid4())
+        org_b = str(uuid.uuid4())
+        doc_a_pub = str(uuid.uuid4())
+        doc_a_staff = str(uuid.uuid4())
+        doc_a_admin = str(uuid.uuid4())
+        doc_b_pub = str(uuid.uuid4())
+
+        pipeline = EmbeddingPipeline(DeterministicMockEmbeddingClient())
+
+        def _make_chunk(
+            org_id: str,
+            doc_id: str,
+            idx: int,
+            title: str,
+            section: str,
+            body: str,
+            tier: str,
+        ) -> DocumentChunk:
+            content = f"[Document: {title} > Page 1 > {section}]\n\n{body}"
+            return DocumentChunk(
+                chunk_id=str(uuid.uuid4()),
+                org_id=org_id,
+                document_id=doc_id,
+                chunk_index=idx,
+                title=title,
+                content=content,
+                access_level=tier,
+                heading_path=[title, "Page 1", section],
+                token_count_est=max(1, len(content.split())),
+                content_hash=compute_content_hash(content),
+            )
+
+        batches = [
+            (
+                doc_a_pub,
+                org_a,
+                pipeline.embed_chunks(
+                    [
+                        _make_chunk(
+                            org_a,
+                            doc_a_pub,
+                            0,
+                            "Ephemeral Public Guide",
+                            "1. Overview",
+                            "Public shipping SLA details.",
+                            "public",
+                        )
+                    ]
+                ),
+            ),
+            (
+                doc_a_staff,
+                org_a,
+                pipeline.embed_chunks(
+                    [
+                        _make_chunk(
+                            org_a,
+                            doc_a_staff,
+                            0,
+                            "Ephemeral Staff Runbook",
+                            "1. Escalation",
+                            "Internal staff refund escalation workflow.",
+                            "internal_staff",
+                        )
+                    ]
+                ),
+            ),
+            (
+                doc_a_admin,
+                org_a,
+                pipeline.embed_chunks(
+                    [
+                        _make_chunk(
+                            org_a,
+                            doc_a_admin,
+                            0,
+                            "Ephemeral Admin Policy",
+                            "1. Keys",
+                            "Admin-only webhook secret rotation.",
+                            "admin_only",
+                        )
+                    ]
+                ),
+            ),
+            (
+                doc_b_pub,
+                org_b,
+                pipeline.embed_chunks(
+                    [
+                        _make_chunk(
+                            org_b,
+                            doc_b_pub,
+                            0,
+                            "Ephemeral Org B Guide",
+                            "1. Support",
+                            "Org B public troubleshooting guide.",
+                            "public",
+                        )
+                    ]
+                ),
+            ),
+        ]
+
+        app_cfg = StorageConfig(
+            host=cfg.host,
+            port=cfg.port,
+            database=cfg.database,
+            user="app_user",
+            password="app_password",
+        )
+
+        with PgVectorStore(cfg) as store:
+            try:
+                store.seed_organizations(
+                    [
+                        (org_a, "M10 Ephemeral Org A", f"m10-eph-a-{org_a[:8]}"),
+                        (org_b, "M10 Ephemeral Org B", f"m10-eph-b-{org_b[:8]}"),
+                    ]
+                )
+                for doc_id, owner_org, embedded in batches:
+                    store.replace_document_chunks(doc_id, owner_org, embedded)
+
+                # Tenant-scoped full read across all 3 tiers in READ ONLY mode
+                org_a_full = load_ingestion_corpus_manifest(cfg, org_id=org_a)
+                self.assertEqual(set(org_a_full.documents.keys()), {doc_a_pub, doc_a_staff, doc_a_admin})
+                self.assertEqual(len(org_a_full.chunks), 3)
+
+                # Public tier filtering (End_Customer)
+                org_a_pub = load_ingestion_corpus_manifest(
+                    cfg, org_id=org_a, authorized_tiers=["public"]
+                )
+                self.assertEqual(set(org_a_pub.documents.keys()), {doc_a_pub})
+
+                # Staff tier filtering (Support_Agent) excludes admin_only and Org B
+                org_a_staff = load_ingestion_corpus_manifest(
+                    cfg, org_id=org_a, authorized_tiers=["public", "internal_staff"]
+                )
+                self.assertEqual(set(org_a_staff.documents.keys()), {doc_a_pub, doc_a_staff})
+
+                # Non-superuser app_user RLS: scoped tenant succeeds in READ ONLY mode
+                app_org_b = load_ingestion_corpus_manifest(
+                    app_cfg, org_id=org_b, authorized_tiers=["public"]
+                )
+                self.assertEqual(set(app_org_b.documents.keys()), {doc_b_pub})
+
+                # Non-superuser app_user without app.current_org_id sees 0 rows
+                with psycopg.connect(app_cfg.dsn, connect_timeout=5) as app_conn:
+                    with app_conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT count(*) FROM knowledge_base_articles WHERE document_id = ANY(%s::uuid[]);",
+                            ([doc_a_pub, doc_a_staff, doc_a_admin, doc_b_pub],),
+                        )
+                        self.assertEqual(cur.fetchone()[0], 0)
+            finally:
+                for doc_id, owner_org, _ in batches:
+                    try:
+                        store.delete_document(doc_id, owner_org)
+                    except Exception:
+                        pass
+                with psycopg.connect(cfg.dsn, connect_timeout=5) as clean_conn:
+                    with clean_conn.transaction():
+                        with clean_conn.cursor() as cur:
+                            cur.execute(
+                                "DELETE FROM organizations WHERE id = ANY(%s::uuid[]);",
+                                ([org_a, org_b],),
+                            )

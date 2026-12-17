@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS ingestion_jobs (
     id UUID PRIMARY KEY,
     org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     document_id UUID NOT NULL,
+    actor_id UUID NULL,
     title VARCHAR(255) NOT NULL,
     access_level VARCHAR(32) NOT NULL
         CONSTRAINT chk_ingestion_access_level CHECK (access_level IN ('public', 'internal_staff', 'admin_only')),
@@ -97,6 +98,8 @@ CREATE INDEX IF NOT EXISTS idx_ingestion_jobs_org_status
     ON ingestion_jobs (org_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ingestion_jobs_org_doc
     ON ingestion_jobs (org_id, document_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ingestion_jobs_org_actor
+    ON ingestion_jobs (org_id, actor_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ingestion_jobs_queue
     ON ingestion_jobs (status, next_retry_at, created_at) WHERE status = 'queued';
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ingestion_jobs_active_doc
@@ -110,6 +113,21 @@ DROP POLICY IF EXISTS tenant_isolation_policy ON ingestion_jobs;
 CREATE POLICY tenant_isolation_policy ON ingestion_jobs
     FOR ALL
     USING (org_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid);
+
+-- -----------------------------------------------------------------------------
+-- 4b. Service-Level HMAC Replay Protection Cache (120s Single-Use Window)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS hmac_replay_cache (
+    service_id VARCHAR(64) NOT NULL,
+    request_id UUID NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (service_id, request_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_hmac_replay_cache_expires_at
+    ON hmac_replay_cache (expires_at);
 
 -- -----------------------------------------------------------------------------
 -- 5. Application Non-Superuser Role for RLS Verification (Placed AFTER all tables)

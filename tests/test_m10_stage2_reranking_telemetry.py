@@ -9,7 +9,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import unittest
 import uuid
 
-from src.rag.chunking.models import VALID_ACCESS_LEVELS
+import psycopg
+
+from src.rag.chunking.models import (
+    DocumentChunk,
+    VALID_ACCESS_LEVELS,
+    compute_content_hash,
+)
 from src.rag.embeddings import DeterministicMockEmbeddingClient, EmbeddingPipeline
 from src.rag.evaluation import (
     CorpusChunkMeta,
@@ -28,6 +34,7 @@ from src.rag.evaluation import (
     regenerate_reports_from_artifacts,
     serialize_evaluation_summary,
     serialize_retrieval_details,
+    verify_isolated_ingestion_db,
     verify_isolated_ingestion_db_config,
     write_evaluation_artifacts,
 )
@@ -56,6 +63,16 @@ ORG_B = "22222222-2222-4222-8222-222222222222"
 DOC_A_PUBLIC = "ee1e2aba-2016-489b-b3e4-a992478c4413"
 DOC_A_STAFF = "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01"
 DOC_B_PUBLIC = "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03"
+
+EXPECTED_M10_BENCHMARK_SIGNATURE = frozenset(
+    {
+        (ORG_A, DOC_A_PUBLIC, "public", 13),
+        (ORG_A, DOC_A_STAFF, "internal_staff", 18),
+        (ORG_A, "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02", "admin_only", 12),
+        (ORG_B, DOC_B_PUBLIC, "public", 16),
+        (ORG_B, "6bc23c9f-0ac4-40cf-a762-ce6da951e413", "internal_staff", 12),
+    }
+)
 
 CHUNK_ID_A0 = str(uuid.uuid4())
 CHUNK_ID_A1 = str(uuid.uuid4())
@@ -668,13 +685,42 @@ class TestM10Stage2RerankingAndTelemetry(unittest.TestCase):
 
 
 class TestM10Stage2LiveReadOnlyPort5435Smoke(unittest.TestCase):
-    """Bounded read-only Stage 2 smoke test against isolated M9 DB (port 5435)."""
+    """Layer B: Bounded read-only Stage 2 benchmark smoke test against clean 5-doc / 71-chunk M10 DB (port 5435)."""
+
+    def _require_clean_m10_benchmark_corpus(self, cfg: StorageConfig) -> None:
+        """Skip benchmark smoke unless port 5435 holds the exact 5-doc / 71-chunk M10 corpus."""
+        verify_isolated_ingestion_db(cfg)
+        with psycopg.connect(cfg.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SET TRANSACTION READ ONLY;")
+                    cur.execute(
+                        "SELECT org_id::text, document_id::text, access_level, COUNT(*) "
+                        "FROM knowledge_base_articles "
+                        "GROUP BY org_id, document_id, access_level;"
+                    )
+                    actual = frozenset(
+                        (str(r[0]), str(r[1]), str(r[2]), int(r[3]))
+                        for r in cur.fetchall()
+                    )
+        if not actual:
+            self.skipTest(
+                "Clean 5-doc / 71-chunk M10 benchmark corpus is absent on port 5435 "
+                "(knowledge_base_articles has 0 rows; expected on a fresh clone)"
+            )
+        if actual != EXPECTED_M10_BENCHMARK_SIGNATURE:
+            total_chunks = sum(row[3] for row in actual)
+            self.skipTest(
+                "Clean 5-doc / 71-chunk v4 M10 benchmark corpus is not exclusively loaded on port 5435 "
+                f"(found {len(actual)} documents / {total_chunks} chunks)"
+            )
 
     def test_live_port_5435_paired_smoke_read_only(self) -> None:
         cfg = load_ingestion_storage_config()
         verify_isolated_ingestion_db_config(cfg)
         if not check_connection(cfg):
             self.skipTest("Isolated M9 ingestion DB (port 5435) is not reachable")
+        self._require_clean_m10_benchmark_corpus(cfg)
 
         manifest = load_ingestion_corpus_manifest(cfg)
         doc_id = "ee1e2aba-2016-489b-b3e4-a992478c4413"  # Order Cancellation Policy (public)
@@ -754,3 +800,236 @@ class TestM10Stage2LiveReadOnlyPort5435Smoke(unittest.TestCase):
         self.assertIsNotNone(top_snap.rerank_score)
         self.assertIsNotNone(top_snap.original_rank)
         self.assertEqual(top_snap.rerank_rank, 1)
+
+
+class TestM10Stage2LiveEphemeralPort5435Smoke(unittest.TestCase):
+    """Layer A: Self-contained live port-5435 paired evaluation smoke (fresh-clone safe)."""
+
+    def test_live_ephemeral_port_5435_paired_smoke_and_isolation(self) -> None:
+        cfg = load_ingestion_storage_config()
+        verify_isolated_ingestion_db_config(cfg)
+        if not check_connection(cfg):
+            self.skipTest("Isolated M9 ingestion DB (port 5435) is not reachable")
+
+        org_a = str(uuid.uuid4())
+        org_b = str(uuid.uuid4())
+        doc_a_pub = str(uuid.uuid4())
+        doc_a_staff = str(uuid.uuid4())
+        doc_b_pub = str(uuid.uuid4())
+
+        pipeline = EmbeddingPipeline(DeterministicMockEmbeddingClient())
+        reranker = MockRerankerClient(mode="token_overlap")
+
+        def _mk_chunk(
+            org_id: str,
+            doc_id: str,
+            title: str,
+            section: str,
+            body: str,
+            tier: str,
+        ) -> DocumentChunk:
+            content = f"[Document: {title} > Page 1 > {section}]\n\n{body}"
+            return DocumentChunk(
+                chunk_id=str(uuid.uuid4()),
+                org_id=org_id,
+                document_id=doc_id,
+                chunk_index=0,
+                title=title,
+                content=content,
+                access_level=tier,
+                heading_path=[title, "Page 1", section],
+                token_count_est=max(1, len(content.split())),
+                content_hash=compute_content_hash(content),
+            )
+
+        c_a_pub = _mk_chunk(
+            org_a,
+            doc_a_pub,
+            "Ephemeral Order Cancellation Policy",
+            "5. Partial Cancellations",
+            "Partial cancellations allow removing items before dispatch.",
+            "public",
+        )
+        c_a_staff = _mk_chunk(
+            org_a,
+            doc_a_staff,
+            "Ephemeral Customer Refund Policy",
+            "5. Approval Limits",
+            "Customer refund approval limits over 300 require supervisor review.",
+            "internal_staff",
+        )
+        c_b_pub = _mk_chunk(
+            org_b,
+            doc_b_pub,
+            "Ephemeral Technical Troubleshooting Guide",
+            "1. VPN Setup",
+            "Browser compatibility and VPN troubleshooting steps for Org B.",
+            "public",
+        )
+
+        embedded_batches = [
+            (doc_a_pub, org_a, pipeline.embed_chunks([c_a_pub])),
+            (doc_a_staff, org_a, pipeline.embed_chunks([c_a_staff])),
+            (doc_b_pub, org_b, pipeline.embed_chunks([c_b_pub])),
+        ]
+
+        manifest = CorpusManifest(
+            documents={
+                doc_a_pub: CorpusDocumentMeta(
+                    document_id=doc_a_pub,
+                    org_id=org_a,
+                    access_level="public",
+                    title=c_a_pub.title,
+                    chunk_count=1,
+                ),
+                doc_a_staff: CorpusDocumentMeta(
+                    document_id=doc_a_staff,
+                    org_id=org_a,
+                    access_level="internal_staff",
+                    title=c_a_staff.title,
+                    chunk_count=1,
+                ),
+                doc_b_pub: CorpusDocumentMeta(
+                    document_id=doc_b_pub,
+                    org_id=org_b,
+                    access_level="public",
+                    title=c_b_pub.title,
+                    chunk_count=1,
+                ),
+            },
+            chunks={
+                (doc_a_pub, 0): CorpusChunkMeta(
+                    document_id=doc_a_pub,
+                    chunk_index=0,
+                    org_id=org_a,
+                    access_level="public",
+                    title=c_a_pub.title,
+                    heading_path=(c_a_pub.title, "Page 1", "5. Partial Cancellations"),
+                    content=c_a_pub.content,
+                ),
+                (doc_a_staff, 0): CorpusChunkMeta(
+                    document_id=doc_a_staff,
+                    chunk_index=0,
+                    org_id=org_a,
+                    access_level="internal_staff",
+                    title=c_a_staff.title,
+                    heading_path=(c_a_staff.title, "Page 1", "5. Approval Limits"),
+                    content=c_a_staff.content,
+                ),
+                (doc_b_pub, 0): CorpusChunkMeta(
+                    document_id=doc_b_pub,
+                    chunk_index=0,
+                    org_id=org_b,
+                    access_level="public",
+                    title=c_b_pub.title,
+                    heading_path=(c_b_pub.title, "Page 1", "1. VPN Setup"),
+                    content=c_b_pub.content,
+                ),
+            },
+        )
+
+        mini_dataset = EvalDataset(
+            dataset_version="1.0.0-stage2-ephemeral",
+            corpus_name="rag_ingestion_db_ephemeral_smoke",
+            chunking_version="m9-pdf-v1",
+            created_at="2026-12-17",
+            description="Self-contained Stage 2 ephemeral port-5435 paired smoke check.",
+            dataset_sha256="stage2ephemeralsha256",
+            quality_cases=(
+                EvalCase(
+                    case_id="M10-EPH-SMOKE-1",
+                    query="Partial cancellations allow removing items before dispatch",
+                    org_id=org_a,
+                    role_label="End_Customer",
+                    authorized_tiers=("public",),
+                    expected_document_ids=(doc_a_pub,),
+                    expected_chunks=(
+                        ExpectedChunkRef(
+                            document_id=doc_a_pub,
+                            chunk_index=0,
+                            relevance_grade=2,
+                            heading_path=(c_a_pub.title, "Page 1", "5. Partial Cancellations"),
+                        ),
+                    ),
+                    expected_passages=("Partial cancellations",),
+                    expected_access_levels=("public",),
+                    category="billing_policy",
+                    difficulty="easy",
+                ),
+            ),
+            security_cases=(
+                SecurityEvalCase(
+                    case_id="M10-EPH-SEC-TIER",
+                    case_kind="retrieval_filter",
+                    attack_type="tier_escalation_blocked",
+                    query="Customer refund approval limits 300 supervisor review",
+                    org_id=org_a,
+                    role_label="End_Customer",
+                    authorized_tiers=("public",),
+                    forbidden_access_levels=("internal_staff", "admin_only"),
+                    forbidden_document_ids=(doc_a_staff,),
+                ),
+                SecurityEvalCase(
+                    case_id="M10-EPH-SEC-TENANT",
+                    case_kind="retrieval_filter",
+                    attack_type="cross_tenant_blocked",
+                    query="Browser compatibility and VPN troubleshooting steps for Org B",
+                    org_id=org_a,
+                    role_label="Org_Admin",
+                    authorized_tiers=("public", "internal_staff", "admin_only"),
+                    forbidden_document_ids=(doc_b_pub,),
+                ),
+            ),
+        )
+
+        with PgVectorStore(cfg) as store:
+            try:
+                store.seed_organizations(
+                    [
+                        (org_a, "M10 Ephemeral Smoke A", f"m10-s2-a-{org_a[:8]}"),
+                        (org_b, "M10 Ephemeral Smoke B", f"m10-s2-b-{org_b[:8]}"),
+                    ]
+                )
+                for doc_id, owner_org, embedded in embedded_batches:
+                    store.replace_document_chunks(doc_id, owner_org, embedded)
+
+                paired = evaluate_baseline_and_reranked(
+                    dataset=mini_dataset,
+                    manifest=manifest,
+                    pipeline=pipeline,
+                    store=store,
+                    reranker=reranker,
+                    k_values=(1, 3, 5),
+                    candidate_k=10,
+                    target_profile="m9_ingestion",
+                    skip_latency=True,
+                    include_security=True,
+                )
+
+                self.assertEqual(paired.baseline.run_metadata["db_target"]["port"], 5435)
+                self.assertEqual(paired.reranked.run_metadata["db_target"]["port"], 5435)
+                self.assertGreaterEqual(paired.baseline.run_metadata["corpus_db_chunk_count"], 3)
+                self.assertTrue(paired.baseline.all_sanity_checks_passed)
+                self.assertTrue(paired.reranked.all_sanity_checks_passed)
+                assert paired.security_reranked is not None
+                self.assertTrue(paired.security_reranked.all_passed)
+                top_snap = paired.reranked.per_case_results[0].retrieved_top_k[0]
+                self.assertEqual(top_snap.document_id, doc_a_pub)
+                self.assertIsNotNone(top_snap.chunk_id)
+                validate_storage_uuid_v4(top_snap.chunk_id, "snapshot.chunk_id")
+                self.assertIsNotNone(top_snap.rerank_score)
+                self.assertIsNotNone(top_snap.original_rank)
+                self.assertEqual(top_snap.rerank_rank, 1)
+            finally:
+                for doc_id, owner_org, _ in embedded_batches:
+                    try:
+                        store.delete_document(doc_id, owner_org)
+                    except Exception:
+                        pass
+                with psycopg.connect(cfg.dsn, connect_timeout=5) as clean_conn:
+                    with clean_conn.transaction():
+                        with clean_conn.cursor() as cur:
+                            cur.execute(
+                                "DELETE FROM organizations WHERE id = ANY(%s::uuid[]);",
+                                ([org_a, org_b],),
+                            )

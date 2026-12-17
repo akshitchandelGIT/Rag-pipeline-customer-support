@@ -52,7 +52,7 @@ This repository implements the **RAG Knowledge Base & Evaluation** subsystem of 
 
 ```mermaid
 flowchart LR
-    Caller["Trusted Caller or Gateway (Future External Auth / Backend)"] -->|"X-Org-ID, Permissions, Service Token"| API["FastAPI Ingestion API (src/rag/api, :8002)"]
+    Caller["Trusted Caller (agentic-backend)"] -->|"HMAC-SHA256, X-Org-ID, X-Actor-ID, X-Permissions"| API["FastAPI Ingestion API (src/rag/api, :8004)"]
     API -->|"Atomic .part stream"| Staging["LocalStagingStore (var/rag_ingestion_staging)"]
     API -->|"Enqueue job"| DB[("PostgreSQL + pgvector :5435 / :5434 / :5436")]
     Worker["IngestionWorker (src/rag/ingestion)"] -->|"SKIP LOCKED claim + heartbeats"| DB
@@ -87,7 +87,7 @@ flowchart LR
 
 ### 1. PDF Document Ingestion Workflow (`M9`)
 
-1. **Upload & Fail-Closed Validation:** A trusted backend/gateway calls `POST /v1/ingestion/documents` with a service auth token, `X-Org-ID` (RFC 4122 UUID v4), `X-Caller-Permissions`, and multipart PDF form fields (`file`, `title`, `access_level`). The API validates permissions (`CallerContext.can_write`), filename, MIME type, non-empty payload, `%PDF-` magic bytes, and `max_file_bytes` before buffering to disk.
+1. **Upload & Fail-Closed Validation:** `agentic-backend` calls `POST /v1/ingestion/documents` with HMAC-SHA256 headers (`X-Service-Id`, `X-Timestamp`, `X-Service-Signature`), `X-Org-ID` (canonical UUID), `X-Actor-ID`, `X-Permissions`, and multipart PDF form fields (`file`, `title`, `access_level`). `HmacIngestionMiddleware` verifies the raw-body HMAC signature and PostgreSQL replay cache in bounded memory (`25 MiB` max PDF + multipart overhead), and the route validates permissions (`CallerContext.can_write`), filename, MIME type, non-empty payload, and `%PDF-` magic bytes before disk staging.
 2. **Atomic Staging & Job Enqueue:** `LocalStagingStore` streams the file to `{staging_dir}/{job_id}.pdf` via `.part` + `os.fsync` + `os.replace` (`0600` file mode). `IngestionJobRepository.create_job()` acquires a PostgreSQL transaction advisory lock, checks `Idempotency-Key` and active-job conflicts, and inserts a `queued` row in `ingestion_jobs`.
 3. **Worker Claim & Lease Heartbeats:** `IngestionWorker` polls `ingestion_jobs` with `SELECT ... FOR UPDATE SKIP LOCKED`, marks the job `processing`, recovers expired leases (`recover_stale_jobs`), and sends periodic heartbeats while processing.
 4. **Spatial Extraction & Normalization:** `pdf_extractor.py` extracts tables via `pdfplumber` and masks their bounding boxes before extracting prose so table text is never duplicated. `table_normalizer.py` stitches multi-page tables and formats row groups under 256 WordPiece tokens.
@@ -178,30 +178,49 @@ flowchart LR
    cd Rag-pipeline-Customer-Support
    python3 -m venv .venv
    source .venv/bin/activate
+   # Runtime dependencies (API, worker, embeddings, reranker, pgvector client):
    pip install -r requirements.txt
+   # Or, to also install pytest for running the repository test suite:
+   pip install -r requirements-dev.txt
    ```
 
-2. **Create a local `.env` from the template (optional if using container defaults):**
+2. **Create a local `.env` from the template and configure service secrets:**
 
    ```bash
    cp .env.example .env
    ```
 
-   If running the FastAPI ingestion service manually in `production` mode, set a local internal service token in `.env` or your shell (`RAG_API_SERVICE_TOKEN=<your-local-dev-token>`). Do **not** commit `.env`.
+   Configure the two independent service credentials in `.env` (never commit `.env` or reuse someone else's secrets):
+   - **Backend HMAC ingestion (`/v1/ingestion/*`):** Set `RAG_API_INTERNAL_SERVICE_KEY=<shared-hmac-secret>` matching Backend's `INTERNAL_SERVICE_KEY` (keep `RAG_API_ALLOWED_INTERNAL_SERVICES=agentic-backend`).
+   - **Orchestrator Bearer retrieval (`POST /v1/kb/retrieve`):** Set `RAG_API_SERVICE_TOKEN=<shared-bearer-token>` matching the LangGraph orchestrator's `RAG_SERVICE_TOKEN` (alongside `RAG_BASE_URL=http://127.0.0.1:8004` in the orchestrator `.env`).
+   - *Note:* `./scripts/start-ingestion.sh` automatically reads `.env` (generating ephemeral `0600` runtime secrets only if those two variables are left unset). Manual `uvicorn` / `python -m src.rag.ingestion.worker` invocations read shell environment variables directly, so you must load `.env` into your shell first (`set -a && source .env && set +a`).
 
-3. **Start the isolated PostgreSQL + `pgvector` containers you need:**
+3. **First-time HuggingFace model setup (required on a fresh clone):**
 
-   - **M6/M7 Evaluation DB (`127.0.0.1:5434`, `rag_storage_db`):**
+   Both `sentence-transformers/all-MiniLM-L6-v2` (384-d embeddings) and `cross-encoder/ms-marco-MiniLM-L-6-v2` (reranker) are pre-warmed at FastAPI startup (`create_app()`), and the ingestion worker loads `all-MiniLM-L6-v2`. Because `.env.example` sets `RAG_INGESTION_LOCAL_FILES_ONLY=true` and `scripts/start-ingestion.sh` defaults `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, **first-time startup on a machine without pre-cached HuggingFace weights will fail unless the models are downloaded once online first:**
+
+   ```bash
+   # One-time online startup (or run this once after fresh clone to populate ~/.cache/huggingface/):
+   HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 RAG_INGESTION_LOCAL_FILES_ONLY=false RAG_RERANKER_LOCAL_FILES_ONLY=false ./scripts/start-ingestion.sh
+   ./scripts/stop-ingestion.sh
+   ```
+
+   After both models are cached locally in HuggingFace's cache, switch back to offline-safe mode (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and `RAG_INGESTION_LOCAL_FILES_ONLY=true` in `.env`, which is already the default in `.env.example` and `scripts/start-ingestion.sh`).
+
+4. **Start the isolated PostgreSQL + `pgvector` containers you need:**
+
+   - **Active Ingestion & Retrieval DB (`127.0.0.1:5435`, `rag_ingestion_db`):** Used by both Backend ingestion (`/v1/ingestion/*`, worker) and Orchestrator retrieval (`POST /v1/kb/retrieve`). Managed automatically by `./scripts/start-ingestion.sh`, or manually via:
+
+     ```bash
+     docker compose -f docker/docker-compose.ingestion-db.yml up -d
+     docker compose -f docker/docker-compose.ingestion-db.yml ps
+     ```
+
+   - **Older M6/M7 Evaluation DB (`127.0.0.1:5434`, `rag_storage_db`):** Isolated offline evaluation/baseline database only (never used by the port `8004` integration API):
 
      ```bash
      docker compose -f docker/docker-compose.rag-db.yml up -d
      docker compose -f docker/docker-compose.rag-db.yml ps
-     ```
-
-   - **M9 Ingestion DB (`127.0.0.1:5435`, `rag_ingestion_db`):** Managed automatically by `./scripts/start-ingestion.sh`, or manually via:
-
-     ```bash
-     docker compose -f docker/docker-compose.ingestion-db.yml up -d
      ```
 
    - **Exp 1–7 Isolated Test DB (`127.0.0.1:5436`, `rag_fts_test_db`):**
@@ -210,7 +229,7 @@ flowchart LR
      docker compose -f docker/docker-compose.exp1-fts-db.yml up -d
      ```
 
-   > **Why multiple ports?** Local containers bind strictly to `127.0.0.1` on ports `5434`, `5435`, and `5436` so they never collide with host PostgreSQL (`5432`) or the separate backend service database (`5433`), and so evaluation runs never mutate ingestion or frozen baseline data.
+   > **Port Isolation:** Use **`5435` (`rag_ingestion_db`)** and API port **`8004`** for all Backend and Orchestrator integration work. Port **`5434` (`rag_storage_db`)** is strictly for frozen M6/M7 evaluation baselines, `5433` is reserved for the Backend service DB, and `5432` is host PostgreSQL.
 
 ---
 
@@ -225,12 +244,13 @@ All configuration is driven by environment variables (see [.env.example](.env.ex
 | `RAG_POSTGRES_HOST` / `PORT` / `DB` / `USER` / `PASSWORD` | `localhost` / `5434` / `rag_storage_db` / `postgres` / `postgres` | M6/M7 evaluation database connection (overridable via `RAG_DATABASE_URL`). |
 | `RAG_INGESTION_POSTGRES_HOST` / `PORT` / `DB` / `USER` / `PASSWORD` | `localhost` / `5435` / `rag_ingestion_db` / `postgres` / `postgres` | Isolated M9 ingestion database connection (overridable via `RAG_INGESTION_DATABASE_URL`). |
 | `RAG_INGESTION_STAGING_DIR` | `./var/rag_ingestion_staging` | Local directory for UUID-keyed staged PDFs (`0700` dir / `0600` files). |
-| `RAG_INGESTION_MAX_FILE_BYTES` | `20971520` (`20 MiB`) | Maximum uploaded PDF size enforced while streaming. |
+| `RAG_INGESTION_MAX_FILE_BYTES` | `26214400` (`25 MiB`) | Maximum uploaded PDF size enforced while streaming. |
 | `RAG_INGESTION_LOCAL_FILES_ONLY` | `true` | Restricts HuggingFace embedding model loading inside the worker to local cache. |
 | `RAG_API_ENV` | `production` | `production` disables Swagger/ReDoc and enforces auth; `development` enables `/docs`, `/redoc`, `/openapi.json`. |
-| `RAG_API_AUTH_REQUIRED` | `true` | Fails closed outside `development`; requires `RAG_API_SERVICE_TOKEN`. |
-| `RAG_API_SERVICE_TOKEN` | *unset (placeholder commented)* | Shared internal service token for `Authorization: Bearer` or `X-Internal-Service-Token`. Required when `RAG_API_AUTH_REQUIRED=true`. |
-| `RAG_API_HOST` / `RAG_API_PORT` | `127.0.0.1` / `8002` | Bind host and port for the FastAPI ingestion service (`8000` is reserved for Backend). |
+| `RAG_API_AUTH_REQUIRED` | `true` | Fails closed outside `development`; requires `RAG_API_INTERNAL_SERVICE_KEY` or `RAG_API_SERVICE_TOKEN`. |
+| `RAG_API_INTERNAL_SERVICE_KEY` | *unset (placeholder commented)* | Shared HMAC-SHA256 key (`INTERNAL_SERVICE_KEY` alias accepted) for `/v1/ingestion/*`. |
+| `RAG_API_SERVICE_TOKEN` | *unset (placeholder commented)* | Bearer service token required for Orchestrator `POST /v1/kb/retrieve` integration. |
+| `RAG_API_HOST` / `RAG_API_PORT` | `127.0.0.1` / `8004` | Bind host and port for the FastAPI ingestion service (`8000` is reserved for Backend). |
 | `RAG_RERANKER_ENABLED` | `true` | Enables `CrossEncoderRerankerClient` (`cross-encoder/ms-marco-MiniLM-L-6-v2` on `cpu`, `max_length=512`, `batch_size=32`). |
 | `RAG_RERANKER_CANDIDATE_K` | `20` | Default Stage-1 candidate pool passed to the cross-encoder reranker (`max_candidates=50`). |
 | `RAG_RERANKER_FALLBACK_ON_ERROR` | `false` | Fail-closed default (Decision A); raises on reranker validation/runtime errors instead of silently degrading. |
@@ -251,80 +271,103 @@ Production defaults remain backward-compatible until explicitly promoted:
 
 ## Running the Project
 
-### Quick Start: Ingestion Stack (`scripts/start-ingestion.sh`)
+### Quick Start: Ingestion & Retrieval Stack (`scripts/start-ingestion.sh`)
 
-Start the isolated M9 database (`127.0.0.1:5435`, `rag_ingestion_db`), FastAPI API (`127.0.0.1:8002`), and background worker in one command:
+Start the isolated integration database (`127.0.0.1:5435`, `rag_ingestion_db`), FastAPI API (`127.0.0.1:8004`), and background worker in one command:
 
 ```bash
 ./scripts/start-ingestion.sh
 ```
 
-- When `RAG_API_SERVICE_TOKEN` is unset, `start-ingestion.sh` generates an ephemeral token in `var/rag_ingestion_runtime/api_service.token` (`0600`) without printing the secret. Load it into your shell when testing locally:
-  ```bash
-  export RAG_API_SERVICE_TOKEN="$(cat var/rag_ingestion_runtime/api_service.token)"
-  ```
-- **Enable Swagger UI locally** (keeps authentication mandatory):
+- **Environment loading & secrets:** `start-ingestion.sh` checks explicit shell overrides first, then loads `$RAG_INGESTION_ENV_FILE`, `.env.ingestion`, or `.env` (via its internal `_load_env_file_safe` parser). If `RAG_API_INTERNAL_SERVICE_KEY` (or `INTERNAL_SERVICE_KEY`) or `RAG_API_SERVICE_TOKEN` is unset, it generates ephemeral `0600` credentials under `var/rag_ingestion_runtime/` (`internal_service.key` and `api_service.token`) without printing them, exports them only to the API process, and explicitly unsets them (`env -u`) when launching the background worker.
+- **Enable Swagger UI locally** (keeps HMAC and Bearer authentication mandatory):
   ```bash
   RAG_API_ENV=development RAG_API_AUTH_REQUIRED=true ./scripts/start-ingestion.sh
   ```
-  Swagger UI is then available at `http://127.0.0.1:8002/docs` (alongside `/redoc` and `/openapi.json`). In default `production` mode, Swagger/OpenAPI routes are disabled.
-- **Stop only the M9 ingestion stack** (never touches port `5434`):
+  Swagger UI is then available at `http://127.0.0.1:8004/docs` (alongside `/redoc` and `/openapi.json`). In default `production` mode, Swagger/OpenAPI routes are disabled.
+- **Stop only the port `5435` / `8004` integration stack** (never touches M7 port `5434`):
   ```bash
   ./scripts/stop-ingestion.sh
   ```
 
 ### Manual Startup (API + Worker)
 
+Because Python processes read `os.environ` directly (`python-dotenv` is not used), load your `.env` into the shell first (or export both secrets explicitly) before launching the worker and `uvicorn`:
+
 ```bash
+# 1. Start the port 5435 PostgreSQL + pgvector container (initializes schema via docker/init-ingestion-db.sql)
 docker compose -f docker/docker-compose.ingestion-db.yml up -d
+
+# 2. Load .env into your shell (contains port 5435 defaults, secrets, and local-cache settings)
+set -a
+source .env
+set +a
+
+# Optional explicit overrides (set both keys if not defined in .env):
 export RAG_API_ENV=development
 export RAG_API_AUTH_REQUIRED=true
-export RAG_API_SERVICE_TOKEN="replace-with-local-dev-token"
+export RAG_API_INTERNAL_SERVICE_KEY="<your-hmac-shared-secret>"   # Backend /v1/ingestion/*
+export RAG_API_SERVICE_TOKEN="<your-bearer-service-token>"        # Orchestrator POST /v1/kb/retrieve
+# Ensure offline flags after models have been cached once online:
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
 
-# Terminal 1: background worker (does not need RAG_API_SERVICE_TOKEN)
+# 3. Terminal 1: background worker (connects to port 5435; does not need API secrets)
 .venv/bin/python3 -m src.rag.ingestion.worker
 
-# Terminal 2: FastAPI service on port 8002
-.venv/bin/uvicorn src.rag.api.app:create_app --factory --host 127.0.0.1 --port 8002
+# 4. Terminal 2: FastAPI service on port 8004 (serves /v1/ingestion/* and /v1/kb/retrieve)
+.venv/bin/uvicorn src.rag.api.app:create_app --factory --host 127.0.0.1 --port 8004
 ```
 
 ### Health & Readiness Checks
 
 ```bash
-curl -s http://127.0.0.1:8002/health/live
+curl -s http://127.0.0.1:8004/health/live
 # {"status":"alive"}
 
-curl -s http://127.0.0.1:8002/health/ready
+curl -s http://127.0.0.1:8004/health/ready
 # {"status":"ready","db":"ok","staging_writable":true}
 ```
 
-`/health/ready` verifies both PostgreSQL pool connectivity (`SELECT 1`) and staging directory writability, returning `503 SERVICE_UNAVAILABLE` if either dependency fails.
+`/health/ready` verifies both PostgreSQL pool connectivity (`SELECT 1` on port `5435`) and staging directory writability, returning `503 SERVICE_UNAVAILABLE` if either dependency fails.
+
+### Service Integration Configuration Summary
+
+- **Backend -> RAG (`/v1/ingestion/*` on `http://127.0.0.1:8004`):**
+  - Configure matching HMAC shared secrets (`INTERNAL_SERVICE_KEY` in Backend = `RAG_API_INTERNAL_SERVICE_KEY` in RAG) and `RAG_API_ALLOWED_INTERNAL_SERVICES=agentic-backend`.
+  - Backend sends `X-Service-Id: agentic-backend`, `X-Timestamp`, `X-Request-ID` (lowercase UUIDv4), `X-Service-Signature` (`HMAC-SHA256` over `{service_id}:{timestamp}:{request_id}:{METHOD}:{path}:{sha256(raw_body)}`), and trusted caller headers (`X-Org-ID`, `X-Actor-ID`, `X-Permissions`, `X-Authorized-Tiers`).
+- **Orchestrator -> RAG (`POST /v1/kb/retrieve` on `http://127.0.0.1:8004`):**
+  - Configure Orchestrator `.env` with `RAG_BASE_URL=http://127.0.0.1:8004` and `RAG_SERVICE_TOKEN` equal to RAG's `RAG_API_SERVICE_TOKEN`.
+  - Orchestrator sends `Authorization: Bearer <RAG_SERVICE_TOKEN>`, `X-Org-ID`, `X-Authorized-Tiers` (`public`, `internal_staff`, `admin_only`), and JSON `{"query": "...", "limit": 5}`.
 
 ---
 
 ## API Reference
 
-> **Important:** The HTTP service (`src/rag/api/`) currently exposes **document ingestion, job/document status, deletion, and health endpoints only**. Online semantic search/query endpoints are **not** exposed over HTTP in this repository; retrieval is invoked through the Python API (`PgVectorStore`, `RerankingRetriever`) and the evaluation CLI (`src/rag/evaluation/cli.py`), aligned with the shared `retrieve_kb` contract ([docs/CONTRACTS.md](docs/CONTRACTS.md) §5).
+The HTTP service (`src/rag/api/`) serves two separated internal authentication tracks on port `8004`:
+- **Backend Document Ingestion (`/v1/ingestion/*`):** HMAC-SHA256 service auth + trusted tenant/actor/RBAC headers.
+- **Orchestrator Knowledge Retrieval (`POST /v1/kb/retrieve`):** Bearer `RAG_API_SERVICE_TOKEN` auth + `X-Org-ID` and `X-Authorized-Tiers`, backed by the shared port-`5435` ingestion database (`384`-d `all-MiniLM-L6-v2` + `CrossEncoderRerankerClient`) and aligned with [docs/CONTRACTS.md](docs/CONTRACTS.md) §5.
 
 ### Authentication & Trusted Caller Context
 
-All `/v1/ingestion/*` endpoints require:
-1. **Service Authentication:** `Authorization: Bearer <token>` or `X-Internal-Service-Token: <token>` matching `RAG_API_SERVICE_TOKEN` (constant-time `hmac.compare_digest` check; supplying conflicting values in both headers returns `401 UNAUTHORIZED`).
-2. **Trusted Tenant & RBAC Headers** *(forwarded by the authenticated backend/gateway, never accepted from end-user browsers)*:
-   - `X-Org-ID`: Required RFC 4122 UUID v4 tenant identifier.
-   - `X-Caller-Permissions`: Required comma-separated permissions (e.g., `kb.write:public,kb.read:public`, `kb.delete`, or `*`).
-   - `X-Authorized-Tiers`: Optional comma-separated tier ceiling (`public`, `internal_staff`, `admin_only`).
+1. **Orchestrator Retrieval Auth (`POST /v1/kb/retrieve`):**
+   - `Authorization: Bearer <RAG_API_SERVICE_TOKEN>` (or `X-Internal-Service-Token`, verified via constant-time `verify_service_auth()`).
+   - `X-Org-ID`: Required canonical UUID tenant identifier.
+   - `X-Authorized-Tiers`: Required comma-separated tier ceiling (`public`, `internal_staff`, `admin_only`).
+2. **Backend Ingestion Auth (`/v1/ingestion/*` — HMAC-SHA256):** `X-Service-Id: agentic-backend`, `X-Timestamp` (Unix epoch seconds within 60s skew), `X-Request-ID` (lowercase UUIDv4), and `X-Service-Signature` (lowercase hex HMAC-SHA256 over `{service_id}:{timestamp}:{request_id}:{METHOD}:{path}:{sha256(raw_body)}`, single-use `(service_id, request_id)` replay key with 120s TTL backed by PostgreSQL `hmac_replay_cache`, fail-closed `503` if unavailable), plus trusted headers (`X-Org-ID`, `X-Actor-ID`, `X-Permissions`, `X-Authorized-Tiers`) *(forwarded by the authenticated backend, never accepted from end-user browsers)*.
 
 Errors follow the canonical Contract §3 JSON envelope: `{"error": {"code": "...", "message": "...", "details": null}}`.
 
-### Implemented Endpoints (`http://127.0.0.1:8002`)
+### Implemented Endpoints (`http://127.0.0.1:8004`)
 
 | Method & Path | Purpose | Request Inputs | Success Response |
 |---|---|---|---|
-| `POST /v1/ingestion/documents` | Validate, stage PDF, and enqueue async ingestion job | `multipart/form-data`: `file` (`.pdf`, `%PDF-`), `title`, `access_level` (`public` \| `internal_staff` \| `admin_only`), optional `document_id` (UUID v4), `replace_existing` (`bool`), `category`, `source`; optional `Idempotency-Key` header | `202 Accepted` (`UploadAcceptedResponse`: `job_id`, `document_id`, `org_id`, `title`, `access_level`, `status`, `idempotency_replayed`, `created_at`) |
-| `GET /v1/ingestion/jobs/{job_id}` | Inspect tenant- and tier-scoped job status | Path param: `job_id` (UUID v4) | `200 OK` (`JobStatusResponse`: status, counts, `attempt_count`, `page_count`, `chunk_count`, error fields, timestamps) |
-| `GET /v1/ingestion/documents/{document_id}` | Inspect active chunk count and latest job summary | Path param: `document_id` (UUID v4) | `200 OK` (`DocumentStatusResponse`: `exists_in_index`, `active_chunk_count`, `title`, `access_level`, `latest_job`) |
-| `DELETE /v1/ingestion/documents/{document_id}` | Delete all indexed chunks for a document (blocked with `409` if `queued`/`processing` job exists) | Path param: `document_id` (UUID v4); requires `kb.delete` or `*` | `200 OK` (`DocumentDeleteResponse`: `document_id`, `org_id`, `deleted_chunks`, `status: "deleted"`) |
+| `POST /v1/kb/retrieve` | Execute SQL-prefiltered, reranked KB retrieval for Orchestrator (`Bearer RAG_API_SERVICE_TOKEN` + `X-Org-ID` + `X-Authorized-Tiers`) | JSON: `{"query": "<1..4096 chars, <=256 WP tokens>", "limit": 5}` (`1..50`) | `200 OK` (`KBRetrieveResponse`: `{"results": [...]}` matching Contract §5) |
+| `POST /v1/ingestion/documents` | Validate, stage PDF, and enqueue async ingestion job | `multipart/form-data`: `file` (`.pdf`, `%PDF-`, `<= 25 MiB`), `title`, `access_level` (`public` \| `internal_staff` \| `admin_only`), optional `document_id` (canonical UUID), `replace_existing` (`bool`), `category`, `source`; optional `Idempotency-Key` header | `202 Accepted` (`UploadAcceptedResponse`: `job_id`, `document_id`, `org_id`, `actor_id`, `title`, `access_level`, `status`, `idempotency_replayed`, `created_at`) |
+| `GET /v1/ingestion/documents` | List tenant-scoped documents filtered by caller tiers | Query params: optional `access_level`, `status`, `limit` (`1..100`), `offset` (`>= 0`) | `200 OK` (`DocumentListResponse`: `items`, `total`, `limit`, `offset`) |
+| `GET /v1/ingestion/jobs/{job_id}` | Inspect tenant- and tier-scoped job status | Path param: `job_id` (canonical UUID) | `200 OK` (`JobStatusResponse`: status, `actor_id`, counts, `attempt_count`, `page_count`, `chunk_count`, error fields, timestamps) |
+| `GET /v1/ingestion/documents/{document_id}` | Inspect active chunk count and latest job summary | Path param: `document_id` (canonical UUID) | `200 OK` (`DocumentStatusResponse`: `exists_in_index`, `active_chunk_count`, `title`, `access_level`, `latest_job`) |
+| `DELETE /v1/ingestion/documents/{document_id}` | Delete all indexed chunks for a document (blocked with `409` if `queued`/`processing` job exists) | Path param: `document_id` (canonical UUID); requires `kb.delete` or `*` | `200 OK` (`DocumentDeleteResponse`: `document_id`, `org_id`, `deleted_chunks`, `status: "deleted"`) |
 | `GET /health/live` | Process liveness probe (no auth required) | None | `200 OK` (`{"status": "alive"}`) |
 | `GET /health/ready` | DB pool & staging writability probe (no auth required) | None | `200 OK` or `503 SERVICE_UNAVAILABLE` |
 
@@ -394,13 +437,20 @@ Security boundaries follow [AGENTS.md](AGENTS.md), [DECISIONS.md](docs/DECISIONS
 
 ### Running the Full Test Suite
 
+Install test dependencies first using `pip install -r requirements-dev.txt` (includes `pytest>=9.0.0,<10.0.0` alongside runtime packages), and ensure HuggingFace weights are cached locally before running offline tests.
+
 ```bash
-# Full root repository test suite (offline HuggingFace mode)
+# Backend HMAC ingestion + Orchestrator Bearer retrieval API suites (requires port 5435 DB & cached HF weights):
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/test_kb_retrieve.py tests/test_m9_ingestion.py -q
+
+# Full root repository test suite (offline HuggingFace mode):
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/ -q
 ```
 
-- **Verified status (current working tree):** `463 passed, 1 warning, 99 subtests passed` in `66.53s` (`0` failures, `0` skips; single warning is Starlette's upstream `anyio.abc.BlockingPortal` deprecation warning).
-- Live database and real-model integration tests run against the local Docker containers (`5434`, `5435`, `5436`) and cached HuggingFace models; in environments without running DB containers or cached weights, those live tests skip cleanly while offline unit and security-contract tests run unconditionally.
+- **Integration API suites (`tests/test_kb_retrieve.py` + `tests/test_m9_ingestion.py`):** **`94 passed, 1 warning`** in `38.78s` (`30` retrieval tests + `64` ingestion/HMAC tests; the single warning is Starlette's upstream `anyio.abc.BlockingPortal` deprecation warning).
+- **Full repository suite (`tests/`):** **`494 passed, 4 skipped, 1 warning, 99 subtests passed`** in `70.26s` (`498` total tests collected; `0` failures).
+  - The M10 Stage 1–3 suites use a hybrid two-layer design: **Layer A** ephemeral UUID v4 tests always exercise live port-`5435` manifest loading, `app_user` read-only RLS, dataset alignment, and `target_profile="m9_ingestion"` evaluation cleanly on fresh clones or alongside Backend E2E rows; **Layer B** exact-corpus M10 benchmark tests (`test_m10_stage1_ingestion_manifest.py`, `test_m10_stage2_reranking_telemetry.py`, `test_m10_stage3_dataset.py`) run in full when port `5435` holds the exact `5`-document / `71`-chunk v4 M10 benchmark corpus and skip cleanly (`4 skipped`) when the DB is unreachable, empty (fresh clone), or contains non-M10 E2E data.
+- Live database and real-model integration tests run against the local Docker containers (`5434`, `5435`, `5436`) and cached HuggingFace models.
 
 ### Evaluation CLI & Reproducibility Scripts
 
@@ -426,7 +476,8 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 scripts/run_exp7_combi
 ## Current Implementation Status and Future Work
 
 ### Implemented & Verified
-- **Core Pipeline (`M1–M10`):** Markdown chunking, CPU `all-MiniLM-L6-v2` embeddings, `pgvector` storage + RLS, Mode A/B evaluation & reporting, internal `CrossEncoderRerankerClient` (`D-005`), asynchronous PDF ingestion FastAPI API + worker (`5435` / `8002`), and live M10 validation.
+- **Core Pipeline (`M1–M10`):** Markdown chunking, CPU `all-MiniLM-L6-v2` embeddings, `pgvector` storage + RLS, Mode A/B evaluation & reporting, internal `CrossEncoderRerankerClient` (`D-005`), asynchronous PDF ingestion FastAPI API + worker (`5435` / `8004`), and live M10 validation.
+- **Backend & Orchestrator HTTP Integration (`8004` / `5435`):** Backend HMAC-SHA256 ingestion (`/v1/ingestion/*` with `hmac_replay_cache`, `25 MiB` cap, `actor_id`, canonical UUID support) and Orchestrator Bearer retrieval (`POST /v1/kb/retrieve` with `X-Org-ID` and `X-Authorized-Tiers`).
 - **Opt-In Optimizations (`Experiments 1–7`):** PostgreSQL FTS (`query_lexical`), deterministic RRF (`query_hybrid`), valid cutoff filtering (`resolve_valid_eval_cutoffs`), pre-tokenized length-bucketed reranking (`RAG_RERANKER_LENGTH_BUCKET_BATCHING`), opt-in INT8 quantization, Markdown H3 coalescing, and PDF `structure_aware_v2` + Level-2 WordPiece overlap.
 
 ### Pending / Future Work *(Not Yet Implemented or Promoted)*
@@ -441,7 +492,7 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 scripts/run_exp7_combi
 ## Troubleshooting
 
 - **Database port conflict (`5432`, `5433`, `5434`, `5435`, `5436`):** Host PostgreSQL uses `5432` and the team backend DB uses `5433`. Check running containers with `docker ps` and ensure `RAG_INGESTION_POSTGRES_PORT` is `5435` (`start-ingestion.sh` blocks `5434` to protect the M7 DB).
-- **API refuses to start or returns `401 UNAUTHORIZED`:** In `RAG_API_ENV=production`, `RAG_API_AUTH_REQUIRED=true` fails closed if `RAG_API_SERVICE_TOKEN` is missing. Either use `./scripts/start-ingestion.sh` (auto-generates `var/rag_ingestion_runtime/api_service.token`) or export `RAG_API_SERVICE_TOKEN` before launching `uvicorn`.
+- **API refuses to start or returns `401 UNAUTHORIZED`:** In `RAG_API_ENV=production`, `RAG_API_AUTH_REQUIRED=true` fails closed if neither `RAG_API_INTERNAL_SERVICE_KEY` nor `RAG_API_SERVICE_TOKEN` is set. Either use `./scripts/start-ingestion.sh` (auto-generates `var/rag_ingestion_runtime/internal_service.key`) or export `RAG_API_INTERNAL_SERVICE_KEY` before launching `uvicorn`.
 - **HuggingFace network errors in offline mode:** If `HF_HUB_OFFLINE=1` fails because weights were never cached locally, run one online load with `HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0` (and `--no-local-files-only` / `RAG_INGESTION_LOCAL_FILES_ONLY=false`) to populate the local cache, then switch back to offline mode.
 - **Ingestion API or worker won't start / stale PID files:** Inspect `var/rag_ingestion_runtime/logs/api.log`, `var/rag_ingestion_runtime/logs/worker.log`, and `docker logs --tail 50 rag_ingestion_pgvector_db`, then run `./scripts/stop-ingestion.sh` before `./scripts/start-ingestion.sh`.
 - **`/docs` returns `404`:** Swagger/ReDoc are intentionally disabled when `RAG_API_ENV=production`. Restart with `RAG_API_ENV=development RAG_API_AUTH_REQUIRED=true ./scripts/start-ingestion.sh`.
