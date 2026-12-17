@@ -2,6 +2,36 @@
 
 Meaningful, reviewable changes only. Add date, milestone, summary, tests, and commit reference (if available).
 
+## GitHub Push-Readiness Documentation & Onboarding Fixes (`feature/backend-rag-integration`)
+- **Date:** 2026-12-17
+- **Summary:**
+  - **Development Test Dependencies:** Added `requirements-dev.txt` (`-r requirements.txt`, `pytest>=9.0.0,<10.0.0`) so test tooling installs cleanly without modifying runtime `requirements.txt`.
+  - **Fresh-Clone Onboarding & Stale Port Fixes:** Updated `README.md`, `.env.example`, `docs/README.md`, `docs/design/09-document-ingestion.md`, `docs/design/10-orchestrator-retrieval-api.md`, and `docs/specs/SPEC-09-document-ingestion.md` note to replace stale `8002` port text with `8004`, distinguish port `5435` (`rag_ingestion_db`) from M7 `5434` (`rag_storage_db`), document first-time online HuggingFace weight caching (`HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 RAG_INGESTION_LOCAL_FILES_ONLY=false`) prior to offline mode, explain `scripts/start-ingestion.sh` env/ephemeral-token handling, fix manual startup (`set -a && source .env && set +a` plus both `RAG_API_INTERNAL_SERVICE_KEY` and `RAG_API_SERVICE_TOKEN`), and document Backend HMAC vs Orchestrator Bearer integration settings.
+  - **Verified Test Reporting:** Updated `README.md` with verified counts (`tests/test_kb_retrieve.py tests/test_m9_ingestion.py`: `94 passed, 1 warning`; `tests/`: `494 passed, 4 skipped, 1 warning, 99 subtests passed` in `70.26s`).
+  - **Hybrid Two-Layer M10 Port-`5435` Tests (`tests/test_m10_stage{1,2,3}*.py`):** Added Layer A self-contained ephemeral UUID v4 live port-`5435` tests (`try ... finally` cleanup) for fresh-clone/shared-DB compatibility and Layer B read-only exact `5`-doc / `71`-chunk v4 corpus preflight checks (`skipTest` when absent or mixed with E2E uploads) without modifying `src/` or existing DB records.
+
+## Orchestrator Retrieval HTTP Endpoint (`POST /v1/kb/retrieve`) — `feature/backend-rag-integration`
+- **Date:** 2026-12-17
+- **Summary:**
+  - **Bearer Auth & Scope Dependency:** Added `RetrievalScope` and `resolve_retrieval_scope()` in `src/rag/api/auth.py` calling `verify_service_auth()` (Bearer `RAG_API_SERVICE_TOKEN` / `X-Internal-Service-Token`) and validating canonical `X-Org-ID` and non-empty `X-Authorized-Tiers` without weakening `HmacIngestionMiddleware` or `resolve_caller_context()` on `/v1/ingestion/*`.
+  - **Schemas & Route:** Added strict `extra="forbid"` `KBRetrieveRequest` (`query`, `limit` `1..50`, bool rejected), `KBRetrieveItem`, and `KBRetrieveResponse` in `src/rag/api/schemas.py`, plus `POST /v1/kb/retrieve` in `src/rag/api/routes_kb.py` delegating to `RerankingRetriever` with `app.state.retrieval_lock` and mapping validation/dependency errors to Contract §3 JSON envelopes (`422` / `503`).
+  - **Lifecycle Warmup & Shared DB Parity:** Updated `create_app()` (`src/rag/api/app.py`) to initialize and pre-warm `SentenceTransformerEmbeddingClient` (`all-MiniLM-L6-v2`, 384-d) and `CrossEncoderRerankerClient` once during `lifespan` startup against the shared port-`5435` ingestion DB pool (`PgVectorStore(..., allow_non_v4_identifiers=True)`), attach `BearerServiceToken` OpenAPI security to `/v1/kb/retrieve`, and unload models on shutdown.
+  - **Tests & Docs:** Added `tests/test_kb_retrieve.py` (30 offline + live port-`5435` tests) and updated `README.md`, `.env.example`, `scripts/start-ingestion.sh`, `docs/design/10-orchestrator-retrieval-api.md`, `docs/design/README.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, and `docs/CHANGELOG.md`.
+
+## Backend–RAG Microservice Integration (`feature/backend-rag-integration`)
+- **Date:** 2026-12-15
+- **Summary:**
+  - **Configuration, Ports & Startup:** Updated API default port to `8004`, PDF upload limit to `25 MiB` (`26,214,400` bytes), added `RAG_API_INTERNAL_SERVICE_KEY` (alias `INTERNAL_SERVICE_KEY`), `RAG_API_ALLOWED_INTERNAL_SERVICES=agentic-backend`, `RAG_API_HMAC_MAX_SKEW_SECONDS=60`, `RAG_API_HMAC_REPLAY_TTL_SECONDS=120`, and `RAG_API_MAX_MULTIPART_OVERHEAD_BYTES=1048576` in `src/rag/api/config.py`, `src/rag/ingestion/models.py`, `.env.example`, and `scripts/{start,stop}-ingestion.sh`.
+  - **Canonical UUID Acceptance vs. v4 Generation:** Added `validate_canonical_uuid()` (`src/rag/storage/connection.py`) and `allow_non_v4` support (`src/rag/storage/store.py`, `src/rag/ingestion/`, `src/rag/api/`) for incoming `org_id`, `actor_id`, `document_id`, and lookup IDs while preserving UUID v4 generation for new `job_id`, omitted `document_id`, and `chunk_id`, and leaving M6/M7/M8/M10 strict UUID v4 defaults intact.
+  - **Schema & PostgreSQL Replay Protection:** Added `actor_id` on `ingestion_jobs` and `hmac_replay_cache` (`PRIMARY KEY (service_id, request_id)`) table + indexes (`docker/init-ingestion-db.sql`, `IngestionJobRepository.ensure_integration_schema()`, `claim_hmac_request()` in `src/rag/ingestion/jobs.py`).
+  - **Bounded-Memory HMAC Middleware & Trusted Context:** Added pure ASGI `HmacIngestionMiddleware` (`src/rag/api/middleware.py`) hashing exact raw HTTP body bytes via `SpooledTemporaryFile` (`1 MiB` memory cap before disk spill) + `Content-Length` pre-check prior to Starlette multipart parsing, verifying `{service_id}:{timestamp}:{request_id}:{METHOD}:{path}:{sha256(raw_body)}` with strict lowercase UUIDv4 `X-Request-ID`, failing closed (`503`) if replay verification fails; updated `src/rag/api/auth.py` (`X-Service-Id`, `X-Timestamp`, `X-Request-ID`, `X-Service-Signature`, `X-Org-ID`, `X-Actor-ID`, required canonical `X-Permissions`, required `X-Authorized-Tiers`) while preserving `verify_service_auth()` Bearer/`X-Internal-Service-Token` compatibility for future Orchestrator `/v1/kb/retrieve`.
+  - **Tenant-Scoped Document Listing:** Added `IngestionJobRepository.list_documents()`, `DocumentListResponse` (`src/rag/api/schemas.py`), and `GET /v1/ingestion/documents` (`src/rag/api/routes_ingestion.py`) with RBAC tier filtering, `status`/`access_level` filters, and `limit`/`offset` pagination.
+  - **Tests & Docs:** Updated `tests/test_m9_ingestion.py` (offline + live port-`5435` E2E HMAC, `X-Request-ID` validation & `(service_id, request_id)` replay, modified body, 25 MiB cap/spooled upload, non-v4 canonical UUIDs, `actor_id`, listing, cross-tenant/tier isolation, Bearer auth compatibility) and synchronized `README.md`, `docs/design/09-document-ingestion.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, and `docs/README.md`.
+- **Verification:**
+  - `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/test_m9_ingestion.py -v`: `64 passed, 1 warning` (`34.76s`).
+  - `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/ -q`: `465 passed, 1 warning, 99 subtests passed` (`62.79s`).
+  - Live `./scripts/start-ingestion.sh` port `8004` E2E runtime verification passed (health probes, `hmac_replay_cache` `(service_id, request_id)` PK, same-timestamp repeated GETs, replay/bad `X-Request-ID` rejections, multipart upload + worker indexing + cleanup, `>25 MiB` `413`, port `5434` M7 DB untouched at `141` chunks / `25` docs).
+
 ## Retrieval & Chunking Optimization — Pre-PR Cleanup & Documentation Sync
 - **Date:** 2026-12-15
 - **Summary:**

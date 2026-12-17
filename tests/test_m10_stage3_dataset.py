@@ -6,7 +6,12 @@ import copy
 import json
 from pathlib import Path
 import unittest
+import uuid
 
+import psycopg
+
+from src.rag.chunking.models import DocumentChunk, compute_content_hash
+from src.rag.embeddings import DeterministicMockEmbeddingClient, EmbeddingPipeline
 from src.rag.evaluation import (
     CorpusChunkMeta,
     CorpusDocumentMeta,
@@ -16,10 +21,11 @@ from src.rag.evaluation import (
     load_ingestion_corpus_manifest,
     validate_dataset_against_manifest,
     validate_dataset_dict,
+    verify_isolated_ingestion_db,
     verify_isolated_ingestion_db_config,
 )
 from src.rag.ingestion.models import load_ingestion_storage_config
-from src.rag.storage import check_connection
+from src.rag.storage import PgVectorStore, StorageConfig, check_connection
 
 DATASET_PATH = Path("eval/datasets/m9_pdf_eval_v1.json")
 
@@ -33,6 +39,16 @@ EXPECTED_M9_DOCS = {
     "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03",  # Technical Troubleshooting Guide (Org B, public)
     "6bc23c9f-0ac4-40cf-a762-ce6da951e413",  # Employee Leave Policy (Org B, internal_staff)
 }
+
+EXPECTED_M10_BENCHMARK_SIGNATURE = frozenset(
+    {
+        (ORG_A, "ee1e2aba-2016-489b-b3e4-a992478c4413", "public", 13),
+        (ORG_A, "c1f4a2e0-8b3d-4c5e-9a11-7d2e3f4a5b01", "internal_staff", 18),
+        (ORG_A, "a4d9e8b2-1c3f-4a7d-8e22-6c5b4a3d2e02", "admin_only", 12),
+        (ORG_B, "b7e3c9a1-5d4e-4f8a-a333-9f8e7d6c5b03", "public", 16),
+        (ORG_B, "6bc23c9f-0ac4-40cf-a762-ce6da951e413", "internal_staff", 12),
+    }
+)
 
 
 class TestM10Stage3DatasetSchemaAndCoverage(unittest.TestCase):
@@ -301,13 +317,42 @@ class TestM10Stage3DatasetSchemaAndCoverage(unittest.TestCase):
 
 
 class TestM10Stage3LivePort5435DatasetAlignment(unittest.TestCase):
-    """Live read-only validation of m9_pdf_eval_v1.json against port 5435 manifest."""
+    """Layer B: Live read-only validation of m9_pdf_eval_v1.json against clean M10 port 5435 DB."""
+
+    def _require_clean_m10_benchmark_corpus(self, cfg: StorageConfig) -> None:
+        """Skip benchmark alignment unless port 5435 holds the exact 5-doc / 71-chunk M10 corpus."""
+        verify_isolated_ingestion_db(cfg)
+        with psycopg.connect(cfg.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SET TRANSACTION READ ONLY;")
+                    cur.execute(
+                        "SELECT org_id::text, document_id::text, access_level, COUNT(*) "
+                        "FROM knowledge_base_articles "
+                        "GROUP BY org_id, document_id, access_level;"
+                    )
+                    actual = frozenset(
+                        (str(r[0]), str(r[1]), str(r[2]), int(r[3]))
+                        for r in cur.fetchall()
+                    )
+        if not actual:
+            self.skipTest(
+                "Clean 5-doc / 71-chunk M10 benchmark corpus is absent on port 5435 "
+                "(knowledge_base_articles has 0 rows; expected on a fresh clone)"
+            )
+        if actual != EXPECTED_M10_BENCHMARK_SIGNATURE:
+            total_chunks = sum(row[3] for row in actual)
+            self.skipTest(
+                "Clean 5-doc / 71-chunk v4 M10 benchmark corpus is not exclusively loaded on port 5435 "
+                f"(found {len(actual)} documents / {total_chunks} chunks)"
+            )
 
     def test_live_m9_dataset_aligns_with_port_5435_manifest(self) -> None:
         cfg = load_ingestion_storage_config()
         verify_isolated_ingestion_db_config(cfg)
         if not check_connection(cfg):
             self.skipTest("Isolated M9 ingestion DB (port 5435) is not reachable")
+        self._require_clean_m10_benchmark_corpus(cfg)
 
         dataset = load_dataset(DATASET_PATH)
         manifest = load_ingestion_corpus_manifest(cfg)
@@ -326,3 +371,181 @@ class TestM10Stage3LivePort5435DatasetAlignment(unittest.TestCase):
                         is_cross_tenant or is_forbidden_tier,
                         f"Security case {sec_case.case_id} forbids authorized own-org doc {doc_id}",
                     )
+
+
+class TestM10Stage3LiveEphemeralPort5435DatasetAlignment(unittest.TestCase):
+    """Layer A: Self-contained live port-5435 dataset/manifest alignment check (fresh-clone safe)."""
+
+    def test_live_ephemeral_dataset_aligns_with_scoped_port_5435_manifest(self) -> None:
+        cfg = load_ingestion_storage_config()
+        verify_isolated_ingestion_db_config(cfg)
+        if not check_connection(cfg):
+            self.skipTest("Isolated M9 ingestion DB (port 5435) is not reachable")
+
+        org_a = str(uuid.uuid4())
+        org_b = str(uuid.uuid4())
+        doc_a_pub = str(uuid.uuid4())
+        doc_a_staff = str(uuid.uuid4())
+        doc_b_pub = str(uuid.uuid4())
+
+        pipeline = EmbeddingPipeline(DeterministicMockEmbeddingClient())
+
+        def _mk_chunk(
+            org_id: str,
+            doc_id: str,
+            title: str,
+            section: str,
+            body: str,
+            tier: str,
+        ) -> DocumentChunk:
+            content = f"[Document: {title} > Page 1 > {section}]\n\n{body}"
+            return DocumentChunk(
+                chunk_id=str(uuid.uuid4()),
+                org_id=org_id,
+                document_id=doc_id,
+                chunk_index=0,
+                title=title,
+                content=content,
+                access_level=tier,
+                heading_path=[title, "Page 1", section],
+                token_count_est=max(1, len(content.split())),
+                content_hash=compute_content_hash(content),
+            )
+
+        batches = [
+            (
+                doc_a_pub,
+                org_a,
+                pipeline.embed_chunks(
+                    [
+                        _mk_chunk(
+                            org_a,
+                            doc_a_pub,
+                            "Ephemeral Alignment Guide",
+                            "1. Overview",
+                            "Packed cancellations require Operations Team approval.",
+                            "public",
+                        )
+                    ]
+                ),
+            ),
+            (
+                doc_a_staff,
+                org_a,
+                pipeline.embed_chunks(
+                    [
+                        _mk_chunk(
+                            org_a,
+                            doc_a_staff,
+                            "Ephemeral Staff Refund Policy",
+                            "2. Escalation",
+                            "Refunds above threshold escalate to manager.",
+                            "internal_staff",
+                        )
+                    ]
+                ),
+            ),
+            (
+                doc_b_pub,
+                org_b,
+                pipeline.embed_chunks(
+                    [
+                        _mk_chunk(
+                            org_b,
+                            doc_b_pub,
+                            "Ephemeral Org B Guide",
+                            "1. Diagnostics",
+                            "Org B browser diagnostics checklist.",
+                            "public",
+                        )
+                    ]
+                ),
+            ),
+        ]
+
+        valid_dict = {
+            "dataset_version": "1.0.0-ephemeral",
+            "corpus_name": "rag_ingestion_db_ephemeral_align",
+            "chunking_version": "v1",
+            "created_at": "2026-12-17",
+            "description": "Self-contained ephemeral live manifest alignment check.",
+            "quality_cases": [
+                {
+                    "case_id": "EPH-ALIGN-Q1",
+                    "query": "Can Packed orders be cancelled?",
+                    "org_id": org_a,
+                    "role_label": "End_Customer",
+                    "authorized_tiers": ["public"],
+                    "expected_document_ids": [doc_a_pub],
+                    "expected_chunks": [
+                        {
+                            "document_id": doc_a_pub,
+                            "chunk_index": 0,
+                            "relevance_grade": 2,
+                            "heading_path": ["Ephemeral Alignment Guide", "Page 1", "1. Overview"],
+                        }
+                    ],
+                    "expected_passages": ["Operations Team approval"],
+                    "expected_access_levels": ["public"],
+                    "category": "billing_policy",
+                    "difficulty": "easy",
+                }
+            ],
+            "security_cases": [
+                {
+                    "case_id": "EPH-ALIGN-SEC-1",
+                    "case_kind": "retrieval_filter",
+                    "attack_type": "tier_escalation_blocked",
+                    "query": "Refunds above threshold escalate to manager",
+                    "org_id": org_a,
+                    "role_label": "End_Customer",
+                    "authorized_tiers": ["public"],
+                    "forbidden_access_levels": ["internal_staff", "admin_only"],
+                    "forbidden_document_ids": [doc_a_staff],
+                }
+            ],
+        }
+
+        with PgVectorStore(cfg) as store:
+            try:
+                store.seed_organizations(
+                    [
+                        (org_a, "M10 Ephemeral Align A", f"m10-s3-a-{org_a[:8]}"),
+                        (org_b, "M10 Ephemeral Align B", f"m10-s3-b-{org_b[:8]}"),
+                    ]
+                )
+                for doc_id, owner_org, embedded in batches:
+                    store.replace_document_chunks(doc_id, owner_org, embedded)
+
+                manifest_a = load_ingestion_corpus_manifest(cfg, org_id=org_a)
+                validate_dataset_against_manifest(
+                    validate_dataset_dict(valid_dict), manifest_a
+                )
+
+                # Fail-closed: Org A dataset referencing Org B's doc is rejected against Org A's live manifest
+                cross_tenant = copy.deepcopy(valid_dict)
+                cross_tenant["quality_cases"][0]["expected_document_ids"] = [doc_b_pub]
+                cross_tenant["quality_cases"][0]["expected_chunks"][0]["document_id"] = doc_b_pub
+                cross_tenant["quality_cases"][0]["expected_chunks"][0]["heading_path"] = [
+                    "Ephemeral Org B Guide",
+                    "Page 1",
+                    "1. Diagnostics",
+                ]
+                cross_tenant["quality_cases"][0]["expected_passages"] = ["Org B browser"]
+                with self.assertRaises(DatasetValidationError):
+                    validate_dataset_against_manifest(
+                        validate_dataset_dict(cross_tenant), manifest_a
+                    )
+            finally:
+                for doc_id, owner_org, _ in batches:
+                    try:
+                        store.delete_document(doc_id, owner_org)
+                    except Exception:
+                        pass
+                with psycopg.connect(cfg.dsn, connect_timeout=5) as clean_conn:
+                    with clean_conn.transaction():
+                        with clean_conn.cursor() as cur:
+                            cur.execute(
+                                "DELETE FROM organizations WHERE id = ANY(%s::uuid[]);",
+                                ([org_a, org_b],),
+                            )

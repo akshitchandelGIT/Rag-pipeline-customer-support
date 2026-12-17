@@ -35,6 +35,10 @@ logger = logging.getLogger(__name__)
 UUID_V4_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
+# Standard canonical RFC 4122 UUID pattern (lowercase 8-4-4-4-12 hex, any version)
+CANONICAL_UUID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
 
 # -----------------------------------------------------------------------------
 # Embedded DDL Schema & Seeding (Independent of Docker Volume Lifecycle)
@@ -119,6 +123,28 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO app_
 # -----------------------------------------------------------------------------
 # Input Validation Helpers
 # -----------------------------------------------------------------------------
+
+
+def validate_canonical_uuid(value: str, field_name: str = "org_id") -> None:
+    """Strictly validate that value is a canonical lowercase 36-char UUID string.
+
+    Accepts standard canonical UUIDs across versions (e.g. v1, v4, v5, seeded
+    contract UUIDs) while rejecting non-string types, whitespace, uppercase
+    or non-canonical formatting, and injection payloads.
+
+    Raises:
+        StorageValidationError: If value is not a canonical UUID string.
+    """
+    if not isinstance(value, str):
+        raise StorageValidationError(f"{field_name} must be a string, got {type(value).__name__}")
+    if len(value) != 36:
+        raise StorageValidationError(f"{field_name} '{value}' must be exactly 36 characters")
+    try:
+        parsed = uuid.UUID(value)
+    except (ValueError, AttributeError) as exc:
+        raise StorageValidationError(f"{field_name} '{value}' is malformed UUID: {exc}") from exc
+    if not CANONICAL_UUID_PATTERN.match(value) or str(parsed) != value:
+        raise StorageValidationError(f"{field_name} '{value}' is not a canonical lowercase UUID string")
 
 
 def validate_storage_uuid_v4(value: str, field_name: str = "org_id") -> None:
@@ -236,19 +262,29 @@ def check_connection(config: StorageConfig) -> bool:
 # -----------------------------------------------------------------------------
 
 
-def set_tenant_session_context(conn: psycopg.Connection, org_id: str) -> None:
+def set_tenant_session_context(
+    conn: psycopg.Connection,
+    org_id: str,
+    *,
+    allow_non_v4: bool = False,
+) -> None:
     """Set app.current_org_id session context for RLS defense-in-depth within transaction.
 
     Args:
         conn: Active psycopg connection.
-        org_id: Valid RFC 4122 UUID v4 tenant identifier.
+        org_id: Valid RFC 4122 tenant UUID identifier (strict v4 unless allow_non_v4=True).
+        allow_non_v4: When True, accept any canonical lowercase UUID (e.g., seeded
+            contract orgs or backend-supplied v1/v5/v7 UUIDs).
 
     Raises:
-        StorageValidationError: If org_id is not a valid UUID v4.
+        StorageValidationError: If org_id fails UUID validation.
         StorageConnectionError: If conn is closed.
         StorageQueryError: If setting the session variable fails in PostgreSQL.
     """
-    validate_storage_uuid_v4(org_id, field_name="org_id")
+    if allow_non_v4:
+        validate_canonical_uuid(org_id, field_name="org_id")
+    else:
+        validate_storage_uuid_v4(org_id, field_name="org_id")
     if conn.closed:
         raise StorageConnectionError("Cannot set tenant session context on a closed connection")
 
@@ -273,7 +309,12 @@ def reset_tenant_session_context(conn: psycopg.Connection) -> None:
 
 
 @contextmanager
-def tenant_session_context(conn: psycopg.Connection, org_id: str) -> Generator[psycopg.Connection, None, None]:
+def tenant_session_context(
+    conn: psycopg.Connection,
+    org_id: str,
+    *,
+    allow_non_v4: bool = False,
+) -> Generator[psycopg.Connection, None, None]:
     """Context manager scoping app.current_org_id for the duration of a transaction block.
 
     Guarantees that tenant context is safely set at the start and explicitly
@@ -281,12 +322,13 @@ def tenant_session_context(conn: psycopg.Connection, org_id: str) -> Generator[p
 
     Args:
         conn: Active psycopg connection inside an active transaction.
-        org_id: Valid RFC 4122 UUID v4 tenant identifier.
+        org_id: Valid tenant UUID identifier.
+        allow_non_v4: Whether to accept canonical non-v4 UUIDs.
 
     Yields:
         The active psycopg connection scoped to org_id.
     """
-    set_tenant_session_context(conn, org_id)
+    set_tenant_session_context(conn, org_id, allow_non_v4=allow_non_v4)
     try:
         yield conn
     finally:

@@ -1,6 +1,6 @@
 # M9 Design: Independent PDF Document Ingestion Pipeline & FastAPI API
 
-**Milestone:** M9 (Stages 1–5 Complete)
+**Milestone:** M9 (Stages 1–5 Complete) + Backend-to-RAG Microservice Integration
 **Specification:** [SPEC-09-document-ingestion.md](../specs/SPEC-09-document-ingestion.md)
 **Plan:** [09-document-ingestion-plan.md](../plans/09-document-ingestion-plan.md)
 **Shared Contract:** [CONTRACTS.md](../CONTRACTS.md) v3.0
@@ -30,14 +30,16 @@ Milestone M9 delivers a standalone, asynchronous PDF document ingestion service 
 - `worker.py`: `IngestionWorker` (`run_once`, `run_forever`), background heartbeat thread, `SIGINT`/`SIGTERM` graceful shutdown, staging cleanup, and CLI entrypoint (`python3 -m src.rag.ingestion.worker`).
 
 ### FastAPI Service (`src/rag/api/`)
-- `config.py`: `ApiSettings` (`RAG_API_ENV`, `RAG_API_AUTH_REQUIRED`, `RAG_API_SERVICE_TOKEN`, `RAG_API_HOST`, `RAG_API_PORT`, `RAG_API_LOG_LEVEL`) failing closed in `production` when auth is disabled or token is absent, with `__str__` masking secrets.
-- `auth.py`: Constant-time (`hmac.compare_digest`) verification of `Authorization: Bearer` / `X-Internal-Service-Token`, plus trusted header extraction for `X-Org-ID` (UUID v4), `X-Caller-Permissions`, and optional `X-Authorized-Tiers`.
+- `config.py`: `ApiSettings` (`RAG_API_ENV`, `RAG_API_AUTH_REQUIRED`, `RAG_API_INTERNAL_SERVICE_KEY` / alias `INTERNAL_SERVICE_KEY`, `RAG_API_ALLOWED_INTERNAL_SERVICES` default `agentic-backend`, `RAG_API_HMAC_MAX_SKEW_SECONDS=60`, `RAG_API_HMAC_REPLAY_TTL_SECONDS=120`, `RAG_API_MAX_MULTIPART_OVERHEAD_BYTES=1048576`, `RAG_API_SERVICE_TOKEN`, `RAG_API_HOST`, `RAG_API_PORT=8004`, `RAG_API_LOG_LEVEL`) failing closed in `production` when auth is disabled or credentials are absent, with `__str__` masking secrets.
+- `middleware.py`: `HmacIngestionMiddleware` (pure ASGI wrapper on `/v1/ingestion/*`) enforcing `Content-Length` pre-check and bounded streaming (`SpooledTemporaryFile` at 1 MiB threshold, hard cap `max_file_bytes + max_multipart_overhead_bytes`, `413 PAYLOAD_TOO_LARGE`) while hashing exact raw HTTP body bytes via SHA-256 **before** Starlette parses `multipart/form-data`, then checking single-use PostgreSQL replay protection (`hmac_replay_cache`, fail-closed `503` on DB failure).
+- `auth.py`: Constant-time HMAC-SHA256 verification (`{service_id}:{timestamp}:{request_id}:{METHOD}:{path}:{sha256(raw_body)}` with `X-Service-Id`, `X-Timestamp` <= 60s skew, `X-Request-ID` lowercase UUIDv4, `X-Service-Signature` lowercase hex, single-use `(service_id, request_id)` replay TTL 120s) for `/v1/ingestion/*`, trusted header parsing for `X-Org-ID`, `X-Actor-ID` (canonical UUIDs, persisted on `ingestion_jobs`), `X-Permissions` (`*`, `kb.write`, `kb.delete`, `kb.read:*`, plus `kb.write:*` compat), and required `X-Authorized-Tiers`; preserves `verify_service_auth()` (`Bearer RAG_API_SERVICE_TOKEN` / `X-Internal-Service-Token`) unchanged for future Orchestrator `POST /v1/kb/retrieve` compatibility.
 - `errors.py`: Canonical Contract §3 JSON envelope (`{"error": {"code", "message", "details"}}` with `null` when details are omitted) across `401`, `403`, `404`, `409`, `413`, `422`, `500`, and `503`.
-- `schemas.py`: Strict Pydantic v2 response schemas (`extra="forbid"`).
+- `schemas.py`: Strict Pydantic v2 response schemas (`extra="forbid"`), including `DocumentListResponse` and `actor_id` on job responses.
 - `routes_ingestion.py` & `app.py`:
   - `GET /health/live` -> `{"status": "alive"}` (non-blocking)
   - `GET /health/ready` -> checks PostgreSQL connectivity and staging directory writability (`200` or `503 SERVICE_UNAVAILABLE`)
-  - `POST /v1/ingestion/documents` -> `202 Accepted` streaming upload (`Idempotency-Key`, filename sanitization, MIME + `%PDF-` pre-check, `413` streaming abort, RBAC write checks, offloaded to AnyIO threadpool via `run_in_threadpool`)
+  - `POST /v1/ingestion/documents` -> `202 Accepted` streaming upload (`Idempotency-Key`, filename sanitization, MIME + `%PDF-` pre-check, `25 MiB` default PDF ceiling / `413` streaming abort, RBAC write checks, `actor_id` persistence, offloaded to AnyIO threadpool via `run_in_threadpool`; accepts canonical incoming `document_id` and generates UUID v4 when omitted)
+  - `GET /v1/ingestion/documents` -> tenant-scoped, access-tier-filtered, paginated document listing (`access_level`, `status`, `limit` 1..100, `offset`)
   - `GET /v1/ingestion/jobs/{job_id}` -> tenant & RBAC-scoped job status
   - `GET /v1/ingestion/documents/{document_id}` -> tenant & RBAC-scoped index chunk count & latest job summary
   - `DELETE /v1/ingestion/documents/{document_id}` -> atomic deletion blocked with `409 CONFLICT` when `queued`/`processing` jobs exist and guarded by caller tier permissions
@@ -66,7 +68,7 @@ If any step raises or crashes before commit, PostgreSQL rolls back the entire tr
 
 ## 5. Security Boundaries
 
-- **Trusted Context Only (`SEC-01`–`SEC-03`):** `org_id` and permissions originate strictly from verified headers (`X-Org-ID`, `X-Caller-Permissions`, optional `X-Authorized-Tiers`), never PDF text, filenames, or form fields. Cross-tenant queries and unknown organization uploads return `404 NOT_FOUND`.
+- **Trusted Context Only (`SEC-01`–`SEC-03`):** `org_id`, `actor_id`, `permissions`, and `authorized_tiers` originate strictly from HMAC-verified backend headers (`X-Org-ID`, `X-Actor-ID`, `X-Permissions`, `X-Authorized-Tiers`), never PDF text, filenames, or form fields. Cross-tenant queries and unknown organization uploads return `404 NOT_FOUND`.
 - **File & Payload Validation (`SEC-05`, `SEC-06`):** Enforces `.pdf` suffix, `application/pdf` (or `application/octet-stream` with `.pdf`), `%PDF-` header presence prior to `.part` staging, `0`-byte rejection, streaming `max_file_bytes` abort with `.part` cleanup, and path-traversal/length filename sanitization.
 - **Prompt-Injection Isolation:** PDF text runs only through regex-safe sanitization and deterministic tokenization/embedding without tool execution.
 
@@ -75,7 +77,11 @@ If any step raises or crashes before commit, PostgreSQL rolls back the entire tr
 ## 6. Local Operations & Verification
 
 ```bash
-# Quick local startup / shutdown (starts port-5435 DB, port-8002 API, & worker)
+# First-time fresh clone only (populate local HuggingFace model cache once online):
+HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 RAG_INGESTION_LOCAL_FILES_ONLY=false RAG_RERANKER_LOCAL_FILES_ONLY=false ./scripts/start-ingestion.sh
+./scripts/stop-ingestion.sh
+
+# Quick local startup / shutdown (auto-loads .env; starts port-5435 DB, port-8004 API, & worker)
 ./scripts/start-ingestion.sh
 ./scripts/stop-ingestion.sh
 
@@ -83,20 +89,24 @@ If any step raises or crashes before commit, PostgreSQL rolls back the entire tr
 RAG_API_ENV=development RAG_API_AUTH_REQUIRED=true ./scripts/start-ingestion.sh
 
 # Or start components manually:
-# 1. Start isolated M9 PostgreSQL + pgvector container on port 5435
+# 1. Start isolated PostgreSQL + pgvector container on port 5435 (not M7 port 5434)
 docker compose -f docker/docker-compose.ingestion-db.yml up -d
 
-# 2. Configure API settings (fail-closed in production)
+# 2. Load .env (API & worker read os.environ directly) and set both service credentials
+set -a && source .env && set +a
 export RAG_API_ENV=production
 export RAG_API_AUTH_REQUIRED=true
-export RAG_API_SERVICE_TOKEN=replace-with-internal-service-token
+export RAG_API_INTERNAL_SERVICE_KEY="<your-hmac-shared-secret>"
+export RAG_API_SERVICE_TOKEN="<your-bearer-service-token>"
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
 
-# 3. Start worker and FastAPI ingestion service in separate terminals
+# 3. Start worker and FastAPI service in separate terminals
 .venv/bin/python3 -m src.rag.ingestion.worker
-.venv/bin/uvicorn src.rag.api.app:create_app --factory --host 127.0.0.1 --port 8002
+.venv/bin/uvicorn src.rag.api.app:create_app --factory --host 127.0.0.1 --port 8004
 
-# 4. Run M9 test suite offline/live against port 5435
-HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/test_m9_ingestion.py -v
+# 4. Run Backend ingestion & Orchestrator retrieval suites (requires pytest from requirements-dev.txt)
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/test_m9_ingestion.py tests/test_kb_retrieve.py -v
 ```
 
 ### Shared Database Deployment Note

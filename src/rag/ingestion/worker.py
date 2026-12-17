@@ -100,7 +100,9 @@ class IngestionWorker:
             config=resolved_storage_cfg, pool=self._shared_pool
         )
         self.store = store or PgVectorStore(
-            config=resolved_storage_cfg, pool=self._shared_pool
+            config=resolved_storage_cfg,
+            pool=self._shared_pool,
+            allow_non_v4_identifiers=True,
         )
         self.staging_store = staging_store or LocalStagingStore(self.config.staging_dir)
         self.embedding_client = embedding_client or SentenceTransformerEmbeddingClient(

@@ -124,7 +124,7 @@ Security controls in `src/rag/` enforce [Decision D-003](./DECISIONS.md) and [CO
 │   ├── reranking/                  # M8, M10 D-005 & Exp 4: RerankerConfig, CrossEncoderRerankerClient, RerankingRetriever
 │   └── evaluation/                 # M7–M10 & Exp 3: Dataset validator, IR metrics, DB guards, runner, reporter, inspection, dashboard, CLI
 ├── scripts/
-│   ├── start-ingestion.sh          # M9: Starts port-5435 DB, port-8002 FastAPI API, and background worker
+│   ├── start-ingestion.sh          # M9: Starts port-5435 DB, port-8004 FastAPI API, and background worker
 │   ├── stop-ingestion.sh           # M9: Stops M9 API, worker, and port-5435 container cleanly (never touches 5434)
 │   ├── run_m10_evaluation.py       # M10: Live M9 PDF baseline vs. internal CrossEncoderRerankerClient evaluation
 │   └── run_exp*.py                 # Exp 1–7 isolated port-5436 evaluation & validation runners (8 scripts)
@@ -168,13 +168,22 @@ cd Rag-pipeline-customer-support
 
 python3 -m venv .venv
 source .venv/bin/activate
+# Runtime dependencies:
 pip install -r requirements.txt
+# Or, to include pytest for running tests:
+pip install -r requirements-dev.txt
 ```
 
-### 6.2 Isolated PostgreSQL + pgvector Containers (`5434` Evaluation & `5435` Ingestion)
+First-time fresh-clone note: `all-MiniLM-L6-v2` and `cross-encoder/ms-marco-MiniLM-L-6-v2` must be cached locally before running offline mode (`RAG_INGESTION_LOCAL_FILES_ONLY=true` / `HF_HUB_OFFLINE=1`). Run one online startup once before using offline defaults:
+```bash
+HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 RAG_INGESTION_LOCAL_FILES_ONLY=false RAG_RERANKER_LOCAL_FILES_ONLY=false ./scripts/start-ingestion.sh
+./scripts/stop-ingestion.sh
+```
+
+### 6.2 Isolated PostgreSQL + pgvector Containers (`5434` Evaluation & `5435` Ingestion/Retrieval)
 The RAG subsystem uses two completely separate local PostgreSQL 16 + `pgvector` containers bound strictly to loopback interfaces:
 - **M6/M7 Evaluation DB (`127.0.0.1:5434`, `rag_storage_db`):** Configured in [docker-compose.rag-db.yml](../docker/docker-compose.rag-db.yml) to avoid colliding with host PostgreSQL (`5432`) or the backend database (`5433`).
-- **M9 Ingestion DB (`127.0.0.1:5435`, `rag_ingestion_db`):** Configured in [docker-compose.ingestion-db.yml](../docker/docker-compose.ingestion-db.yml) and managed together with the FastAPI ingestion API (`127.0.0.1:8002`) and background worker via [start-ingestion.sh](../scripts/start-ingestion.sh) and [stop-ingestion.sh](../scripts/stop-ingestion.sh). Copy [.env.example](../.env.example) to `.env` if overriding defaults:
+- **M9 Ingestion & Orchestrator Retrieval DB (`127.0.0.1:5435`, `rag_ingestion_db`):** Configured in [docker-compose.ingestion-db.yml](../docker/docker-compose.ingestion-db.yml) and managed together with the FastAPI API (`127.0.0.1:8004`) and background worker via [start-ingestion.sh](../scripts/start-ingestion.sh) and [stop-ingestion.sh](../scripts/stop-ingestion.sh). Copy [.env.example](../.env.example) to `.env` and set `RAG_API_INTERNAL_SERVICE_KEY` (Backend HMAC) and `RAG_API_SERVICE_TOKEN` (Orchestrator Bearer):
 
 ```bash
 cp .env.example .env
@@ -183,16 +192,20 @@ cp .env.example .env
 docker compose -f docker/docker-compose.rag-db.yml up -d
 docker compose -f docker/docker-compose.rag-db.yml ps
 
-# M9 isolated ingestion stack (port 5435 DB + port 8002 API + background worker)
+# M9/Integration isolated stack (port 5435 DB + port 8004 API + background worker)
 ./scripts/start-ingestion.sh
 # Use RAG_API_ENV=development RAG_API_AUTH_REQUIRED=true ./scripts/start-ingestion.sh for local Swagger (/docs)
 ./scripts/stop-ingestion.sh
 ```
+*(If launching `uvicorn` and `src.rag.ingestion.worker` manually instead of `./scripts/start-ingestion.sh`, source `.env` first via `set -a && source .env && set +a`.)*
 
 ### 6.3 Running Tests & Dataset Validation
 ```bash
-# Run the complete root repository regression suite (offline tests always run,
-# live DB and real-model tests skip cleanly if ports 5434/5435/5436 or cached weights are absent)
+# Integration API tests (Backend HMAC ingestion + Orchestrator Bearer retrieval; requires pytest from requirements-dev.txt)
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/test_kb_retrieve.py tests/test_m9_ingestion.py -q
+
+# Run the complete root repository regression suite (live M10 port-5435 manifest tests require
+# the 5-PDF/71-chunk v4 M10 corpus on port 5435 and skip when port 5435 is stopped)
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python3 -m pytest tests/ -q
 
 # Offline schema & corpus-manifest validation for kb_eval_v1.json (no DB/model calls)
@@ -309,7 +322,8 @@ Milestone M7 established a reproducible baseline using [kb_eval_v1.json](../eval
 - **Specification:** [specs/SPEC-09-document-ingestion.md](./specs/SPEC-09-document-ingestion.md)
 - **Design & Operations:** [design/09-document-ingestion.md](./design/09-document-ingestion.md)
 - **Implementation & Infra:** [../src/rag/ingestion/](../src/rag/ingestion/), [../src/rag/api/](../src/rag/api/), [../docker/docker-compose.ingestion-db.yml](../docker/docker-compose.ingestion-db.yml), [../docker/init-ingestion-db.sql](../docker/init-ingestion-db.sql)
-- **Test Suite:** [../tests/test_m9_ingestion.py](../tests/test_m9_ingestion.py) (`62` offline unit, security, PDF sample, worker recovery, and live FastAPI E2E tests)
+- **Orchestrator Retrieval API Design:** [design/10-orchestrator-retrieval-api.md](./design/10-orchestrator-retrieval-api.md)
+- **Test Suites:** [../tests/test_m9_ingestion.py](../tests/test_m9_ingestion.py), [../tests/test_kb_retrieve.py](../tests/test_kb_retrieve.py)
 
 ### Milestone M10: Live M9 PDF Validation & Internal Reranker Consolidation
 - **Evaluation Runner & Dataset:** [../scripts/run_m10_evaluation.py](../scripts/run_m10_evaluation.py), [../eval/datasets/m9_pdf_eval_v1.json](../eval/datasets/m9_pdf_eval_v1.json)

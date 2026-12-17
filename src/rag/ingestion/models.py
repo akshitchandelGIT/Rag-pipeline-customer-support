@@ -19,7 +19,7 @@ from src.rag.ingestion.exceptions import (
     IngestionConfigError,
     IngestionValidationError,
 )
-from src.rag.storage.connection import validate_storage_uuid_v4
+from src.rag.storage.connection import validate_canonical_uuid
 from src.rag.storage.exceptions import StorageConfigError, StorageValidationError
 from src.rag.storage.models import StorageConfig
 
@@ -28,7 +28,7 @@ from src.rag.storage.models import StorageConfig
 # -----------------------------------------------------------------------------
 
 DEFAULT_STAGING_DIR = "./var/rag_ingestion_staging"
-DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MiB
+DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MiB (26,214,400 bytes)
 HARD_MAX_FILE_BYTES = 100 * 1024 * 1024  # 100 MiB
 DEFAULT_MAX_PDF_PAGES = 200
 HARD_MAX_PDF_PAGES = 2000
@@ -183,9 +183,9 @@ def _parse_env_float(name: str, default: float) -> float:
         ) from exc
 
 
-def _validate_uuid_v4_input(value: str, field_name: str) -> str:
+def _validate_canonical_uuid_input(value: str, field_name: str) -> str:
     try:
-        validate_storage_uuid_v4(value, field_name=field_name)
+        validate_canonical_uuid(value, field_name=field_name)
     except StorageValidationError as exc:
         raise IngestionValidationError(str(exc)) from exc
     return value
@@ -449,9 +449,12 @@ class CallerContext:
     org_id: str
     permissions: FrozenSet[str]
     authorized_tiers: Optional[Tuple[str, ...]] = None
+    actor_id: Optional[str] = None
 
     def __post_init__(self) -> None:
-        _validate_uuid_v4_input(self.org_id, "org_id")
+        _validate_canonical_uuid_input(self.org_id, "org_id")
+        if self.actor_id is not None:
+            _validate_canonical_uuid_input(self.actor_id, "actor_id")
 
         if not isinstance(self.permissions, (frozenset, set, list, tuple)):
             raise IngestionValidationError("permissions must be a collection of strings")
@@ -628,8 +631,8 @@ class NormalizedTable:
     title: str
 
     def __post_init__(self) -> None:
-        _validate_uuid_v4_input(self.document_id, "document_id")
-        _validate_uuid_v4_input(self.org_id, "org_id")
+        _validate_canonical_uuid_input(self.document_id, "document_id")
+        _validate_canonical_uuid_input(self.org_id, "org_id")
         _validate_access_level(self.access_level, "access_level")
         if not isinstance(self.table_id, str) or not self.table_id.strip():
             raise IngestionValidationError("table_id must be a non-empty string")
@@ -683,6 +686,7 @@ class IngestionJob:
     attempt_count: int = 0
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
     replace_existing: bool = False
+    actor_id: Optional[str] = None
     category: Optional[str] = None
     source: Optional[str] = None
     staging_path: Optional[str] = None
@@ -699,9 +703,11 @@ class IngestionJob:
     completed_at: Optional[datetime] = None
 
     def __post_init__(self) -> None:
-        _validate_uuid_v4_input(self.id, "id")
-        _validate_uuid_v4_input(self.org_id, "org_id")
-        _validate_uuid_v4_input(self.document_id, "document_id")
+        _validate_canonical_uuid_input(self.id, "id")
+        _validate_canonical_uuid_input(self.org_id, "org_id")
+        _validate_canonical_uuid_input(self.document_id, "document_id")
+        if self.actor_id is not None:
+            _validate_canonical_uuid_input(self.actor_id, "actor_id")
         _validate_access_level(self.access_level, "access_level")
         if self.status not in VALID_JOB_STATUSES:
             raise IngestionValidationError(
@@ -736,8 +742,8 @@ class DocumentStatusSummary:
     latest_job: Optional[IngestionJob] = None
 
     def __post_init__(self) -> None:
-        _validate_uuid_v4_input(self.document_id, "document_id")
-        _validate_uuid_v4_input(self.org_id, "org_id")
+        _validate_canonical_uuid_input(self.document_id, "document_id")
+        _validate_canonical_uuid_input(self.org_id, "org_id")
         if isinstance(self.active_chunk_count, bool) or self.active_chunk_count < 0:
             raise IngestionValidationError("active_chunk_count must be >= 0")
         if self.access_level is not None:

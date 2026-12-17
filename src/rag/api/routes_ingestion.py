@@ -6,7 +6,7 @@ import os
 from typing import Any, Iterator, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
 from src.rag.api.auth import resolve_caller_context
@@ -19,14 +19,15 @@ from src.rag.api.errors import (
 )
 from src.rag.api.schemas import (
     DocumentDeleteResponse,
+    DocumentListResponse,
     DocumentStatusResponse,
     JobStatusResponse,
     UploadAcceptedResponse,
 )
 from src.rag.ingestion.file_storage import DEFAULT_STREAM_CHUNK_SIZE
-from src.rag.ingestion.models import CallerContext, VALID_ACCESS_LEVELS
+from src.rag.ingestion.models import CallerContext, VALID_ACCESS_LEVELS, VALID_JOB_STATUSES
 from src.rag.ingestion.pdf_extractor import has_pdf_magic_bytes
-from src.rag.storage.connection import validate_storage_uuid_v4
+from src.rag.storage.connection import validate_canonical_uuid
 from src.rag.storage.exceptions import StorageValidationError
 
 router = APIRouter(prefix="/v1/ingestion", tags=["ingestion"])
@@ -39,9 +40,9 @@ MAX_SOURCE_LENGTH = 255
 MAX_IDEMPOTENCY_KEY_LENGTH = 128
 
 
-def _validate_v4_param(value: str, field_name: str) -> str:
+def _validate_uuid_param(value: str, field_name: str) -> str:
     try:
-        validate_storage_uuid_v4(value, field_name=field_name)
+        validate_canonical_uuid(value, field_name=field_name)
     except StorageValidationError as exc:
         raise UnprocessableError(str(exc)) from exc
     return value
@@ -169,7 +170,7 @@ async def upload_document(
 
         explicit_document_id = False
         if document_id is not None and document_id.strip():
-            resolved_document_id = _validate_v4_param(
+            resolved_document_id = _validate_uuid_param(
                 document_id.strip(), "document_id"
             )
             explicit_document_id = True
@@ -215,6 +216,7 @@ async def upload_document(
                     file_size_bytes=file_size_bytes,
                     staging_path=staging_path,
                     replace_existing=replace_existing,
+                    actor_id=caller.actor_id,
                     category=clean_category,
                     source=clean_source,
                     idempotency_key=clean_idempotency_key,
@@ -249,7 +251,7 @@ def get_ingestion_job(
     caller: CallerContext = Depends(resolve_caller_context),
 ) -> JobStatusResponse:
     """Fetch tenant-scoped ingestion job status with RBAC tier verification."""
-    valid_job_id = _validate_v4_param(job_id, "job_id")
+    valid_job_id = _validate_uuid_param(job_id, "job_id")
     repo = request.app.state.repo
     job = repo.get_job(valid_job_id, caller.org_id)
     if job is None:
@@ -261,6 +263,50 @@ def get_ingestion_job(
     return JobStatusResponse.from_job(job)
 
 
+@router.get("/documents", response_model=DocumentListResponse)
+def list_documents(
+    request: Request,
+    access_level: Optional[str] = Query(default=None),
+    status: Optional[str] = Query(default=None, alias="status"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    caller: CallerContext = Depends(resolve_caller_context),
+) -> DocumentListResponse:
+    """List tenant-scoped documents filtered by caller access tiers with pagination."""
+    if access_level is not None:
+        if access_level not in VALID_ACCESS_LEVELS:
+            raise UnprocessableError(
+                f"Invalid access_level {access_level!r}; allowed: {sorted(VALID_ACCESS_LEVELS)}."
+            )
+        if not caller.can_read(access_level):
+            raise ForbiddenError(
+                f"Caller lacks permission to list access_level {access_level!r}."
+            )
+    if status is not None and status not in VALID_JOB_STATUSES:
+        raise UnprocessableError(
+            f"Invalid status {status!r}; allowed: {sorted(VALID_JOB_STATUSES)}."
+        )
+
+    readable_tiers = [
+        tier for tier in sorted(VALID_ACCESS_LEVELS) if caller.can_read(tier)
+    ]
+    repo = request.app.state.repo
+    items, total = repo.list_documents(
+        caller.org_id,
+        authorized_tiers=readable_tiers,
+        access_level=access_level,
+        status=status,
+        limit=limit,
+        offset=offset,
+    )
+    return DocumentListResponse(
+        items=[DocumentStatusResponse.from_summary(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @router.get("/documents/{document_id}", response_model=DocumentStatusResponse)
 def get_document_status(
     request: Request,
@@ -268,7 +314,7 @@ def get_document_status(
     caller: CallerContext = Depends(resolve_caller_context),
 ) -> DocumentStatusResponse:
     """Fetch tenant-scoped document index presence and latest job status."""
-    valid_document_id = _validate_v4_param(document_id, "document_id")
+    valid_document_id = _validate_uuid_param(document_id, "document_id")
     repo = request.app.state.repo
     summary = repo.get_document_status(valid_document_id, caller.org_id)
     if summary is None:
@@ -291,7 +337,7 @@ def delete_document(
     caller: CallerContext = Depends(resolve_caller_context),
 ) -> DocumentDeleteResponse:
     """Safely delete document chunks from pgvector when no active jobs exist."""
-    valid_document_id = _validate_v4_param(document_id, "document_id")
+    valid_document_id = _validate_uuid_param(document_id, "document_id")
     if not caller.can_delete():
         raise ForbiddenError("Caller lacks permission to delete documents.")
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop ONLY the isolated M9 document ingestion processes and database:
-#   1. FastAPI ingestion API (port 8002)
+#   1. FastAPI ingestion API (port 8004)
 #   2. Background PDF ingestion worker process
 #   3. Isolated M9 PostgreSQL container (port 5435)
 #
@@ -17,6 +17,7 @@ RUNTIME_DIR="$REPO_ROOT/var/rag_ingestion_runtime"
 PID_DIR="$RUNTIME_DIR/pids"
 LOG_DIR="$RUNTIME_DIR/logs"
 TOKEN_FILE="$RUNTIME_DIR/api_service.token"
+HMAC_KEY_FILE="$RUNTIME_DIR/internal_service.key"
 
 _stop_tracked_process() {
     local label="$1"
@@ -83,6 +84,10 @@ _stop_tracked_process "Background worker" "$PID_DIR/worker.pid" "src\.rag\.inges
 if [ -f "$TOKEN_FILE" ]; then
     rm -f "$TOKEN_FILE"
     echo "  Cleared ephemeral API token file: $TOKEN_FILE"
+fi
+if [ -f "$HMAC_KEY_FILE" ]; then
+    rm -f "$HMAC_KEY_FILE"
+    echo "  Cleared ephemeral HMAC key file: $HMAC_KEY_FILE"
 fi
 
 # 3. Stop ONLY the isolated M9 database container (port 5435)

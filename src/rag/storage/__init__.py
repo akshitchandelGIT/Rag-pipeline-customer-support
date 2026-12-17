@@ -14,6 +14,7 @@ from src.rag.storage.connection import (
     reset_tenant_session_context,
     set_tenant_session_context,
     tenant_session_context,
+    validate_canonical_uuid,
     validate_storage_uuid_v4,
 )
 from src.rag.storage.exceptions import (
@@ -67,6 +68,7 @@ __all__ = [
     "set_tenant_session_context",
     "reset_tenant_session_context",
     "tenant_session_context",
+    "validate_canonical_uuid",
     "validate_storage_uuid_v4",
     "DEFAULT_POSTGRES_HOST",
     "DEFAULT_POSTGRES_PORT",
