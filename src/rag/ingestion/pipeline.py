@@ -93,9 +93,15 @@ def _is_heading_only_chunk(chunk: DocumentChunk) -> bool:
     if len(lines) != 1 or len(lines[0]) > 120:
         return False
     line = lines[0]
-    heading_path = (getattr(chunk, "heading_path", None) or "").strip()
-    if heading_path and (line == heading_path or heading_path.endswith(f"> {line}")):
-        return True
+    raw_heading_path = getattr(chunk, "heading_path", None)
+    if isinstance(raw_heading_path, (list, tuple)):
+        heading_parts = [str(part).strip() for part in raw_heading_path if str(part).strip()]
+        if heading_parts and line == heading_parts[-1]:
+            return True
+    elif isinstance(raw_heading_path, str):
+        heading_path = raw_heading_path.strip()
+        if heading_path and (line == heading_path or heading_path.endswith(f"> {line}")):
+            return True
     return len(line.split()) <= 8 and not line.endswith((".", "!", "?"))
 
 
