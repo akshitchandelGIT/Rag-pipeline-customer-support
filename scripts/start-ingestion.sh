@@ -158,9 +158,19 @@ export RAG_API_MAX_MULTIPART_OVERHEAD_BYTES="${RAG_API_MAX_MULTIPART_OVERHEAD_BY
 export RAG_API_HOST="${RAG_API_HOST:-127.0.0.1}"
 export RAG_API_PORT="${RAG_API_PORT:-8004}"
 export RAG_API_LOG_LEVEL="${RAG_API_LOG_LEVEL:-INFO}"
+export RAG_API_STARTUP_TIMEOUT_SECONDS="${RAG_API_STARTUP_TIMEOUT_SECONDS:-120}"
 
-export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
-export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+if ! [[ "$RAG_API_STARTUP_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || [ "$RAG_API_STARTUP_TIMEOUT_SECONDS" -lt 5 ] || [ "$RAG_API_STARTUP_TIMEOUT_SECONDS" -gt 600 ]; then
+    echo "ERROR: RAG_API_STARTUP_TIMEOUT_SECONDS must be an integer between 5 and 600 (got '$RAG_API_STARTUP_TIMEOUT_SECONDS')." >&2
+    exit 3
+fi
+
+default_hf_offline=1
+if [ "$(printf '%s' "$RAG_INGESTION_LOCAL_FILES_ONLY" | tr '[:upper:]' '[:lower:]')" = "false" ] || [ "$RAG_INGESTION_LOCAL_FILES_ONLY" = "0" ]; then
+    default_hf_offline=0
+fi
+export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-$default_hf_offline}"
+export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-$default_hf_offline}"
 
 if [ "$RAG_INGESTION_POSTGRES_PORT" = "5434" ]; then
     echo "ERROR: RAG_INGESTION_POSTGRES_PORT=5434 collides with the M7 evaluation DB." >&2
@@ -334,7 +344,8 @@ else
 fi
 
 api_ready=0
-for _ in $(seq 1 30); do
+api_checks=$((RAG_API_STARTUP_TIMEOUT_SECONDS * 2))
+for _ in $(seq 1 "$api_checks"); do
     if ! kill -0 "$API_PID" 2>/dev/null; then
         echo "ERROR: FastAPI ingestion API (PID $API_PID) exited unexpectedly during startup." >&2
         rm -f "$PID_DIR/api.pid"
@@ -357,7 +368,7 @@ except Exception:
 done
 
 if [ "$api_ready" -ne 1 ]; then
-    echo "ERROR: FastAPI ingestion API did not pass /health/ready within 15s." >&2
+    echo "ERROR: FastAPI ingestion API did not pass /health/ready within ${RAG_API_STARTUP_TIMEOUT_SECONDS}s." >&2
     tail -n 25 "$LOG_DIR/api.log" >&2 || true
     _print_restart_help
     exit 6

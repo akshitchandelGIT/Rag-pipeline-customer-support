@@ -108,6 +108,9 @@ Security controls in `src/rag/` enforce [Decision D-003](./DECISIONS.md) and [CO
 ├── README.md                       # Root repository overview
 ├── requirements.txt                # Bounded Python dependencies (ML, DB drivers, pgvector, httpx)
 ├── .env.example                    # Environment variable template (no real secrets)
+├── docker-compose.yml              # Standalone RAG Docker Compose stack (5435 DB, 8004 API, worker)
+├── Dockerfile                      # Multi-stage CPU runtime for API & ingestion worker (non-root appuser)
+├── .dockerignore                   # Excludes .env secrets, host .venv, datasets, tests, and var/ state
 ├── docker/
 │   ├── docker-compose.rag-db.yml        # Isolated PostgreSQL 16 + pgvector evaluation DB (127.0.0.1:5434)
 │   ├── init-rag-db.sql                  # Schema DDL (a60f22bfa6a3 parity), RLS (b71e33cfa5d2), app_user role
@@ -151,7 +154,7 @@ Security controls in `src/rag/` enforce [Decision D-003](./DECISIONS.md) and [CO
     ├── contracts/                  # Contract amendment RFCs
     ├── plans/                      # Approved milestone and implementation plans (M1–M9)
     ├── specs/                      # Technical specifications (SPEC-01, 02, 05, 06, 07, 08, 09)
-    ├── design/                     # Subsystem architecture and operations docs (M5, M6, historical M8, M9)
+    ├── design/                     # Subsystem architecture and operations docs (M5, M6, M8, M9, M10, Docker 11 & Unified Compose 12)
     ├── experiments/                # Empirical experiment reports (M1, M7, M8, M10, Exp 1–7) & M1 scanner
     └── reports/
         └── RAG_Retrieval_Optimization_Report.html  # Consolidated Exp 1–7 interactive visual report
@@ -336,9 +339,15 @@ Milestone M7 established a reproducible baseline using [kb_eval_v1.json](../eval
 - **Experiment Reports:** [experiments/11-exp1-postgresql-fts-evaluation.md](./experiments/11-exp1-postgresql-fts-evaluation.md) through [experiments/17-exp7-combined-validation.md](./experiments/17-exp7-combined-validation.md)
 - **Test Suites:** `tests/test_exp1_fts.py` through `tests/test_exp7_combined_validation.py`
 
+### Docker Packaging & Unified Compose Integration
+- **Deployment & Architecture:** [design/11-docker-deployment.md](./design/11-docker-deployment.md)
+- **Unified Compose Patch Proposal:** [design/12-unified-compose-integration-patch.md](./design/12-unified-compose-integration-patch.md)
+- **Packaging & Runtime Assets:** [../Dockerfile](../Dockerfile), [../.dockerignore](../.dockerignore), [../docker-compose.yml](../docker-compose.yml), [../docker/entrypoint.sh](../docker/entrypoint.sh)
+- **Test Suite:** [../tests/test_docker_support.py](../tests/test_docker_support.py)
+
 ### Documentation Subdirectories
 - [experiments/README.md](./experiments/README.md) — Empirical experiment reports and M1 scanner (includes [11-exp1-postgresql-fts-evaluation.md](./experiments/11-exp1-postgresql-fts-evaluation.md), [12-exp2-rrf-evaluation.md](./experiments/12-exp2-rrf-evaluation.md), [13-exp3-candidate-k-evaluation.md](./experiments/13-exp3-candidate-k-evaluation.md), [14-exp4-reranker-latency-optimization.md](./experiments/14-exp4-reranker-latency-optimization.md), [15-exp5-structure-aware-chunking.md](./experiments/15-exp5-structure-aware-chunking.md), [16-exp6-pdf-overlap-optimization.md](./experiments/16-exp6-pdf-overlap-optimization.md), [17-exp7-combined-validation.md](./experiments/17-exp7-combined-validation.md), and consolidated HTML visual report [RAG_Retrieval_Optimization_Report.html](./reports/RAG_Retrieval_Optimization_Report.html)).
-- [design/README.md](./design/README.md) — Detailed subsystem design and operations documentation.
+- [design/README.md](./design/README.md) — Detailed subsystem design and operations documentation (includes [11-docker-deployment.md](./design/11-docker-deployment.md) and [12-unified-compose-integration-patch.md](./design/12-unified-compose-integration-patch.md)).
 - `contracts/` — Cross-team contract amendment proposals and RFCs.
 
 ---

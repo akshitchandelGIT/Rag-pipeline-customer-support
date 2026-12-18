@@ -1,0 +1,130 @@
+# =============================================================================
+# Standalone Docker Compose Stack for Multi-Tenant RAG Service
+#
+# Runs three coordinated containers on an isolated bridge network:
+#   - rag-postgres : pgvector/pgvector:pg16 (host 127.0.0.1:5435, container 5432)
+#   - rag-api      : FastAPI ingestion (/v1/ingestion/*) & retrieval (/v1/kb/retrieve)
+#   - rag-worker   : Single background PDF ingestion worker (least-privilege env)
+#
+# Note: Shares named volume `rag_ingestion_pgvector_data` with
+# docker/docker-compose.ingestion-db.yml so existing documents remain intact.
+# Stop any host-based stack (`./scripts/stop-ingestion.sh`) before starting.
+# =============================================================================
+
+services:
+  rag-postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${RAG_INGESTION_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${RAG_INGESTION_POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}
+    ports:
+      - "127.0.0.1:${RAG_INGESTION_POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - rag_ingestion_pgvector_data:/var/lib/postgresql/data
+      - ./docker/init-ingestion-db.sql:/docker-entrypoint-initdb.d/init-ingestion-db.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${RAG_INGESTION_POSTGRES_USER:-postgres} -d ${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - rag_internal
+
+  rag-api:
+    image: rag-pipeline-customer-support:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      rag-postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RAG_API_HOST: 0.0.0.0
+      RAG_API_PORT: "8004"
+      RAG_INGESTION_POSTGRES_HOST: rag-postgres
+      RAG_INGESTION_POSTGRES_PORT: "5432"
+      RAG_INGESTION_POSTGRES_DB: ${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}
+      RAG_INGESTION_POSTGRES_USER: ${RAG_INGESTION_POSTGRES_USER:-postgres}
+      RAG_INGESTION_POSTGRES_PASSWORD: ${RAG_INGESTION_POSTGRES_PASSWORD:-postgres}
+      RAG_INGESTION_DATABASE_URL: ""
+      RAG_INGESTION_STAGING_DIR: /app/var/rag_ingestion_staging
+      HF_HOME: /home/appuser/.cache/huggingface
+      # Default online model loading inside container so first-time start populates
+      # persistent `rag_hf_cache`; set RAG_DOCKER_LOCAL_FILES_ONLY=true once cached.
+      RAG_INGESTION_LOCAL_FILES_ONLY: ${RAG_DOCKER_LOCAL_FILES_ONLY:-false}
+      RAG_RERANKER_LOCAL_FILES_ONLY: ${RAG_DOCKER_RERANKER_LOCAL_FILES_ONLY:-false}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      TRANSFORMERS_OFFLINE: ${TRANSFORMERS_OFFLINE:-0}
+    ports:
+      - "127.0.0.1:${RAG_API_PORT:-8004}:8004"
+    volumes:
+      - rag_ingestion_staging:/app/var/rag_ingestion_staging
+      - rag_hf_cache:/home/appuser/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8004/health/ready"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+    networks:
+      - rag_internal
+
+  rag-worker:
+    image: rag-pipeline-customer-support:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "src.rag.ingestion.worker"]
+    restart: unless-stopped
+    deploy:
+      replicas: 1
+    depends_on:
+      rag-postgres:
+        condition: service_healthy
+      rag-api:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RAG_INGESTION_POSTGRES_HOST: rag-postgres
+      RAG_INGESTION_POSTGRES_PORT: "5432"
+      RAG_INGESTION_POSTGRES_DB: ${RAG_INGESTION_POSTGRES_DB:-rag_ingestion_db}
+      RAG_INGESTION_POSTGRES_USER: ${RAG_INGESTION_POSTGRES_USER:-postgres}
+      RAG_INGESTION_POSTGRES_PASSWORD: ${RAG_INGESTION_POSTGRES_PASSWORD:-postgres}
+      RAG_INGESTION_DATABASE_URL: ""
+      RAG_INGESTION_STAGING_DIR: /app/var/rag_ingestion_staging
+      HF_HOME: /home/appuser/.cache/huggingface
+      RAG_INGESTION_LOCAL_FILES_ONLY: ${RAG_DOCKER_LOCAL_FILES_ONLY:-false}
+      RAG_RERANKER_LOCAL_FILES_ONLY: ${RAG_DOCKER_RERANKER_LOCAL_FILES_ONLY:-false}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      TRANSFORMERS_OFFLINE: ${TRANSFORMERS_OFFLINE:-0}
+      # Strip API credentials from worker container (least-privilege isolation)
+      RAG_API_SERVICE_TOKEN: ""
+      RAG_API_INTERNAL_SERVICE_KEY: ""
+      INTERNAL_SERVICE_KEY: ""
+    volumes:
+      - rag_ingestion_staging:/app/var/rag_ingestion_staging
+      - rag_hf_cache:/home/appuser/.cache/huggingface
+    networks:
+      - rag_internal
+
+volumes:
+  rag_ingestion_pgvector_data:
+    name: ${RAG_INGESTION_PGDATA_VOLUME:-rag_ingestion_pgvector_data}
+  rag_ingestion_staging:
+  rag_hf_cache:
+
+networks:
+  rag_internal:
+    driver: bridge

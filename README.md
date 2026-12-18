@@ -251,6 +251,7 @@ All configuration is driven by environment variables (see [.env.example](.env.ex
 | `RAG_API_INTERNAL_SERVICE_KEY` | *unset (placeholder commented)* | Shared HMAC-SHA256 key (`INTERNAL_SERVICE_KEY` alias accepted) for `/v1/ingestion/*`. |
 | `RAG_API_SERVICE_TOKEN` | *unset (placeholder commented)* | Bearer service token required for Orchestrator `POST /v1/kb/retrieve` integration. |
 | `RAG_API_HOST` / `RAG_API_PORT` | `127.0.0.1` / `8004` | Bind host and port for the FastAPI ingestion service (`8000` is reserved for Backend). |
+| `RAG_API_STARTUP_TIMEOUT_SECONDS` | `120` | Host `start-ingestion.sh` readiness wait budget (`5..600` seconds) for first-time model initialization. |
 | `RAG_RERANKER_ENABLED` | `true` | Enables `CrossEncoderRerankerClient` (`cross-encoder/ms-marco-MiniLM-L-6-v2` on `cpu`, `max_length=512`, `batch_size=32`). |
 | `RAG_RERANKER_CANDIDATE_K` | `20` | Default Stage-1 candidate pool passed to the cross-encoder reranker (`max_candidates=50`). |
 | `RAG_RERANKER_FALLBACK_ON_ERROR` | `false` | Fail-closed default (Decision A); raises on reranker validation/runtime errors instead of silently degrading. |
@@ -271,7 +272,24 @@ Production defaults remain backward-compatible until explicitly promoted:
 
 ## Running the Project
 
-### Quick Start: Ingestion & Retrieval Stack (`scripts/start-ingestion.sh`)
+### Quick Start: Docker Compose Deployment (`docker-compose.yml`)
+
+Run the containerized PostgreSQL + `pgvector` DB (`5435`), FastAPI API (`8004`), and background ingestion worker (`src.rag.ingestion.worker`) cleanly using [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml) (see [docs/design/11-docker-deployment.md](docs/design/11-docker-deployment.md)):
+
+```bash
+# Stop any host-based ingestion processes/DB first if ports 5435/8004 are in use:
+./scripts/stop-ingestion.sh
+
+# Build image and start rag-postgres, rag-api (8004), and rag-worker:
+docker compose up --build -d
+
+# Stop stack cleanly while preserving rag_ingestion_pgvector_data and rag_hf_cache volumes:
+docker compose down
+```
+
+- First startup defaults to `RAG_DOCKER_LOCAL_FILES_ONLY=false` so `rag-api` downloads both HuggingFace models into the persistent `rag_hf_cache` volume within `start_period: 180s`; subsequent restarts reuse cached weights (and optionally accept `RAG_DOCKER_LOCAL_FILES_ONLY=true HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1`).
+
+### Quick Start: Host-Based Stack (`scripts/start-ingestion.sh`)
 
 Start the isolated integration database (`127.0.0.1:5435`, `rag_ingestion_db`), FastAPI API (`127.0.0.1:8004`), and background worker in one command:
 

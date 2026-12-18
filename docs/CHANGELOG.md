@@ -2,6 +2,17 @@
 
 Meaningful, reviewable changes only. Add date, milestone, summary, tests, and commit reference (if available).
 
+## RAG Docker Packaging, Startup Readiness & Unified Compose Compatibility (`fix/integration`)
+- **Date:** 2026-12-17
+- **Context:** Prepared on `fix/integration` (continuing from integration audit baseline `audit/shashank-rag-integration` at `d5ddc27`).
+- **Summary:**
+  - **Multi-Stage Runtime & Exclusions:** Added `Dockerfile` (`python:3.10-slim`, CPU `torch` wheel index before `requirements.txt`, `libpq5`, `curl`, `tini`, non-root `appuser` UID/GID `10001`), `.dockerignore` (excludes `.env*`, `.venv/`, `var/`, `data/`, `eval/`, `tests/`, `docs/`), and `docker/entrypoint.sh` supporting both FastAPI `uvicorn` (`rag-api`) and `python -m src.rag.ingestion.worker`.
+  - **Standalone Compose (`docker-compose.yml`):** Added `rag-postgres` (`pgvector/pgvector:pg16`, port `127.0.0.1:5435:5432`, `rag_ingestion_pgvector_data`, `docker/init-ingestion-db.sql`), `rag-api` (`127.0.0.1:8004:8004`, `start_period: 180s`, `RAG_INGESTION_DATABASE_URL: ""` override preventing localhost DSN collision), and `rag-worker` (`deploy.replicas: 1`, stripping `RAG_API_SERVICE_TOKEN` / `RAG_API_INTERNAL_SERVICE_KEY` / `INTERNAL_SERVICE_KEY`), sharing `rag_hf_cache` and `rag_ingestion_staging` volumes.
+  - **Readiness & Diagnostics:** Replaced hardcoded 15s wait in `scripts/start-ingestion.sh` with validated `RAG_API_STARTUP_TIMEOUT_SECONDS` (`120` default, `5..600`) and auto-online HF defaults when `RAG_INGESTION_LOCAL_FILES_ONLY=false`; added startup banner and `sanitize_error_message()` critical failure logging in `src/rag/ingestion/worker.py`; updated `.env.example`, `README.md`, `docs/design/11-docker-deployment.md`, `docs/design/12-unified-compose-integration-patch.md`, `docs/design/README.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, and `docs/STATUS.md`.
+- **Verification:**
+  - Built shared `rag-pipeline-customer-support:latest` (`1.9GB`), verified isolated `rag_docker_test` stack (`15435`/`18004`) end-to-end (cold HF download `173.5s`, cached offline restart `14s`, HMAC upload -> worker indexing -> Bearer retrieval + replay rejection + cross-tenant/tier isolation, `SIGTERM` drain, clean teardown preserving the existing local port-`5435` DB volume state and port-`8004` host API).
+  - `.venv/bin/python3 -m pytest -q tests/test_docker_support.py tests/test_kb_retrieve.py tests/test_m9_ingestion.py`: `99 passed, 1 warning` (`43.64s`).
+
 ## GitHub Push-Readiness Documentation & Onboarding Fixes (`feature/backend-rag-integration`)
 - **Date:** 2026-12-17
 - **Summary:**
