@@ -71,6 +71,68 @@ def sanitize_prose_for_m3(text: str) -> str:#Cleans Markdown formatting so the c
     return "\n".join(out_lines)
 
 
+def _is_table_chunk(chunk: DocumentChunk) -> bool:
+    text = (chunk.content or "").strip()
+    first_line = text.splitlines()[0] if text else ""
+    return "| Type: table" in first_line or "\nTableID:" in text
+
+
+def _is_heading_only_chunk(chunk: DocumentChunk) -> bool:
+    """Return True when a prose chunk contains only a standalone section heading with no body."""
+    if _is_table_chunk(chunk):
+        return False
+    text = (chunk.content or "").strip()
+    if text.startswith("[Document:"):
+        _, _, rest = text.partition("\n")
+        body = rest.strip()
+    else:
+        body = text
+    if not body:
+        return True
+    lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+    if len(lines) != 1 or len(lines[0]) > 120:
+        return False
+    line = lines[0]
+    heading_path = (getattr(chunk, "heading_path", None) or "").strip()
+    if heading_path and (line == heading_path or heading_path.endswith(f"> {line}")):
+        return True
+    return len(line.split()) <= 8 and not line.endswith((".", "!", "?"))
+
+
+def _merge_heading_only_chunks(chunks: List[DocumentChunk]) -> List[DocumentChunk]:
+    """Drop or merge standalone heading-only chunks into the following content chunk."""
+    if len(chunks) <= 1:
+        return chunks
+    merged: List[DocumentChunk] = []
+    pending_headings: List[str] = []
+    for chunk in chunks:
+        if _is_heading_only_chunk(chunk):
+            text = (chunk.content or "").strip()
+            body = text.partition("\n")[2].strip() if text.startswith("[Document:") else text
+            if body:
+                pending_headings.append(body)
+            continue
+        if pending_headings:
+            # Table chunks already carry the section heading in their breadcrumb header;
+            # only prepend to prose chunks that don't already contain the heading.
+            if not _is_table_chunk(chunk):
+                text = chunk.content or ""
+                if text.startswith("[Document:"):
+                    header, _, rest = text.partition("\n")
+                    body = rest.lstrip("\n")
+                    missing = [h for h in pending_headings if h not in body]
+                    if missing:
+                        new_content = f"{header}\n\n" + "\n".join(missing) + f"\n\n{body}"
+                        chunk = replace(chunk, content=new_content)
+                else:
+                    missing = [h for h in pending_headings if h not in text]
+                    if missing:
+                        chunk = replace(chunk, content="\n".join(missing) + f"\n\n{text}")
+            pending_headings.clear()
+        merged.append(chunk)
+    return merged if merged else chunks
+
+
 def _trim_breadcrumb(breadcrumb: str, token_counter, max_tokens: int) -> str:#Shortens document information if it uses too many tokens.
     """Ensure [Document: ...] breadcrumb never consumes the full WordPiece budget."""
     cap = max(32, max_tokens // 3)
@@ -617,6 +679,8 @@ class DocumentIngestionPipeline:
 
             sortable_items.sort(key=lambda item: item[0])
             ordered_chunks = [chunk for _, chunk in sortable_items]
+
+        ordered_chunks = _merge_heading_only_chunks(ordered_chunks)
 
         delegate_level2 = self.config.structure_aware_v2 and (
             self.config.level2_window_tokens is not None
