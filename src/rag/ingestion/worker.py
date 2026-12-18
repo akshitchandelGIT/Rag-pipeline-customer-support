@@ -33,7 +33,7 @@ from src.rag.ingestion.exceptions import (
     StagingStorageError,
 )
 from src.rag.ingestion.file_storage import BaseStagingStore, LocalStagingStore
-from src.rag.ingestion.jobs import IngestionJobRepository
+from src.rag.ingestion.jobs import IngestionJobRepository, sanitize_error_message
 from src.rag.ingestion.models import (
     IngestionConfig,
     IngestionJob,
@@ -326,6 +326,12 @@ class IngestionWorker:
 
         # Run immediate recovery on worker boot before claiming new work
         self.maybe_run_maintenance(force=True)
+        logger.info(
+            "Ingestion worker started (worker_id=%s, poll_interval=%.2fs, local_files_only=%s).",
+            self.worker_id,
+            self.config.poll_interval_seconds,
+            self.config.local_files_only,
+        )
 
         while not stop.is_set():
             try:
@@ -366,8 +372,16 @@ def main() -> int:#Entry point for running the worker from the command line.
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    worker = IngestionWorker()
-    return run_worker(worker)
+    try:
+        worker = IngestionWorker()
+        return run_worker(worker)
+    except Exception as exc:
+        logger.critical(
+            "Ingestion worker startup/runtime failed (%s): %s",
+            type(exc).__name__,
+            sanitize_error_message(str(exc)),
+        )
+        return 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,42 @@
+# Version control & local environments
+.git/
+.gitignore
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment files & secrets (never bake into image)
+.env
+.env.*
+
+# Runtime state, logs, staged uploads, cached models
+var/
+*.log
+.cache/
+
+# Datasets, tests, evaluation artifacts, docs, prompts
+data/
+eval/
+tests/
+docs/
+prompts/
+scripts/
+
+# Docker & compose definitions
+Dockerfile
+.dockerignore
+docker-compose*.yml
+docker/*.yml
+docker/*.sql
+
+# Editor & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
